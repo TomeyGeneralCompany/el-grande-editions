@@ -42,7 +42,8 @@ import re
 import socket
 import sys
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
+import urllib.error
 import urllib.request
 import uuid
 
@@ -85,6 +86,20 @@ DEFAULT_INCIDENT_WEBHOOK_URL = ""  # Set to your HTTPS receiver (e.g. https://li
 APP_VERSION = "0.18.15"
 
 LICENSE_FILE_DEFAULT = Path.home() / ".config" / "el-grande" / "license.key"
+
+# Zero-server Gumroad License API configuration.
+# Paste your 6 Gumroad product_id values here before cutting commercial builds
+# (or override via EL_GRANDE_GUMROAD_PRODUCT_ID_<EDITION> / EL_GRANDE_GUMROAD_PRODUCT_IDS).
+GUMROAD_VERIFY_URL = "https://api.gumroad.com/v2/licenses/verify"
+GUMROAD_MAX_USES = 2
+GUMROAD_PRODUCT_IDS: dict[str, str] = {
+    "outreach": "",      # 1. Lead Finder & AI Cold Emailer ($39)
+    "dialer": "",        # 2. Local Power Dialer ($39)
+    "pos": "",           # 3. Offline POS & Checkout ($39)
+    "shop_desk": "",     # 4. Trades Shop Desk & Auto-Reminders ($39)
+    "bank_ledger": "",   # 5. Local Bank Ledger & Tax Export ($39)
+    "suite": "",         # 6. El Grande Complete Suite ($119)
+}
 
 DDL = """
 CREATE TABLE IF NOT EXISTS software_license(
@@ -484,6 +499,392 @@ def mint_license_key(
     return f"ELG1.{_b64u_encode(payload_bytes)}.{_b64u_encode(sig)}"
 
 
+# ---------------------------------------------------------------------------
+# Zero-Server Gumroad Verification & Offline Hardware-Bound Receipt (ELG-GUM1)
+# ---------------------------------------------------------------------------
+
+def gumroad_max_uses() -> int:
+    raw = os.getenv("EL_GRANDE_GUMROAD_MAX_USES", str(GUMROAD_MAX_USES)).strip()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return GUMROAD_MAX_USES
+
+
+def gumroad_product_ids() -> dict[str, str]:
+    """Return the mapping from each of the 6 El Grande editions to its Gumroad product_id."""
+    mapping = {sku: str(pid or "").strip() for sku, pid in GUMROAD_PRODUCT_IDS.items()}
+    raw_json = os.getenv("EL_GRANDE_GUMROAD_PRODUCT_IDS", "").strip()
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict):
+                for sku in tuple(mapping.keys()):
+                    val = str(parsed.get(sku, "") or "").strip()
+                    if val:
+                        mapping[sku] = val
+        except Exception:
+            pass
+    for sku in tuple(mapping.keys()):
+        env_val = os.getenv(f"EL_GRANDE_GUMROAD_PRODUCT_ID_{sku.upper()}", "").strip()
+        if env_val:
+            mapping[sku] = env_val
+    return mapping
+
+
+def edition_for_gumroad_product_id(product_id: str) -> str | None:
+    """Resolve a Gumroad product_id back to its canonical El Grande edition SKU."""
+    needle = str(product_id or "").strip()
+    if not needle:
+        return None
+    for sku, pid in gumroad_product_ids().items():
+        if pid and hmac.compare_digest(pid, needle):
+            return sku
+    return None
+
+
+def _gumroad_receipt_secret(live_mid: str, covenant_digest: str, product_id: str,
+                            public_key_bytes: bytes | None = None) -> bytes:
+    pub = public_key_bytes if public_key_bytes is not None else vendor_public_key_bytes()
+    return hashlib.sha256(
+        b"EL-GRANDE-GUM1-HW-BIND\x00"
+        + live_mid.strip().upper().encode("utf-8") + b"\x00"
+        + covenant_digest.encode("utf-8") + b"\x00"
+        + str(product_id or "").strip().encode("utf-8") + b"\x00"
+        + pub
+    ).digest()
+
+
+def _mint_gumroad_receipt(
+    *,
+    live_mid: str,
+    covenant_digest: str,
+    edition_sku: str,
+    entitlements: list[str],
+    gumroad_product_id: str,
+    gumroad_key: str,
+    uses: int,
+    licensee: str = "",
+    order_id: str = "",
+    issued_at: str = "",
+    public_key_bytes: bytes | None = None,
+) -> str:
+    payload = {
+        "v": 1,
+        "product": "el-grande",
+        "source": "gumroad",
+        "machine_id": live_mid.strip().upper(),
+        "edition": edition_sku,
+        "entitlements": list(entitlements),
+        "gumroad_product_id": str(gumroad_product_id).strip(),
+        "gumroad_key_sha256": hashlib.sha256(gumroad_key.strip().encode("utf-8")).hexdigest(),
+        "gumroad_uses": int(uses),
+        "licensee": str(licensee or "").strip(),
+        "order_id": str(order_id or "").strip(),
+        "issued_at": str(issued_at or datetime.now(timezone.utc).isoformat(timespec="seconds")).strip(),
+    }
+    payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    secret = _gumroad_receipt_secret(live_mid, covenant_digest, payload["gumroad_product_id"], public_key_bytes)
+    mac = hmac.new(secret, payload_bytes, hashlib.sha256).digest()
+    return f"ELG-GUM1.{_b64u_encode(payload_bytes)}.{_b64u_encode(mac)}"
+
+
+def _verify_gumroad_receipt(
+    parts: list[str],
+    *,
+    live_digest: str,
+    expected_machine_id: str | None = None,
+    public_key_bytes: bytes | None = None,
+) -> dict:
+    try:
+        payload_bytes = _b64u_decode(parts[1])
+        mac_bytes = _b64u_decode(parts[2])
+        payload = json.loads(payload_bytes.decode("utf-8"))
+    except Exception:
+        return {
+            "ok": False,
+            "code": "ERR-LICENSE-FORGED",
+            "reason": "Stored Gumroad hardware receipt could not be decoded.",
+            "payload": {},
+        }
+
+    if (
+        not isinstance(payload, dict)
+        or payload.get("product") != "el-grande"
+        or int(payload.get("v", 0)) != 1
+        or payload.get("source") != "gumroad"
+        or not str(payload.get("gumroad_product_id", "") or "").strip()
+    ):
+        return {
+            "ok": False,
+            "code": "ERR-LICENSE-FORGED",
+            "reason": "Stored Gumroad license receipt is invalid for this version of El Grande.",
+            "payload": payload if isinstance(payload, dict) else {},
+        }
+
+    live_mid = (expected_machine_id or machine_id()).strip().upper()
+    lic_mid = str(payload.get("machine_id", "") or "").strip().upper()
+    if not hmac.compare_digest(lic_mid, live_mid):
+        return {
+            "ok": False,
+            "code": "ERR-HW-MISMATCH",
+            "reason": (
+                f"This license is hardware-locked to {lic_mid}, "
+                f"but this computer's Machine ID is {live_mid}."
+            ),
+            "payload": payload,
+        }
+
+    secret = _gumroad_receipt_secret(
+        live_mid,
+        live_digest,
+        str(payload.get("gumroad_product_id", "")),
+        public_key_bytes,
+    )
+    expected_mac = hmac.new(secret, payload_bytes, hashlib.sha256).digest()
+    if not hmac.compare_digest(mac_bytes, expected_mac):
+        return {
+            "ok": False,
+            "code": "ERR-LICENSE-FORGED",
+            "reason": "Stored Gumroad hardware receipt was altered or does not match this computer.",
+            "payload": payload,
+        }
+
+    import editions as _editions
+
+    try:
+        resolved_modules = _editions.normalize_entitlements(payload.get("entitlements"))
+        resolved_edition = _editions.edition_sku_for_modules(resolved_modules)
+    except ValueError:
+        return {
+            "ok": False,
+            "code": "ERR-LICENSE-FORGED",
+            "reason": "Stored Gumroad license entitlements claim is malformed.",
+            "payload": payload,
+        }
+
+    payload = dict(payload)
+    payload["entitlements"] = resolved_modules
+    payload["edition"] = resolved_edition
+    return {
+        "ok": True,
+        "code": "OK",
+        "reason": "Valid offline hardware-bound Gumroad license.",
+        "payload": payload,
+        "edition": resolved_edition,
+        "entitlements": resolved_modules,
+    }
+
+
+def _post_gumroad_verify(product_id: str, license_key: str, *, increment_uses_count: bool, timeout: float = 12.0) -> tuple[int, dict]:
+    url = os.getenv("EL_GRANDE_GUMROAD_VERIFY_URL", GUMROAD_VERIFY_URL).strip() or GUMROAD_VERIFY_URL
+    form = urlencode({
+        "product_id": product_id,
+        "license_key": license_key,
+        "increment_uses_count": "true" if increment_uses_count else "false",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=form,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": f"ElGrande/{APP_VERSION}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return int(getattr(resp, "status", 200)), json.loads(raw or "{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8", errors="replace") or "{}")
+        except Exception:
+            body = {}
+        return int(exc.code), body
+
+
+def verify_gumroad_license_key(
+    license_key: str,
+    *,
+    expected_machine_id: str | None = None,
+    existing_modules: list[str] | None = None,
+    timeout: float = 12.0,
+) -> dict:
+    """Verify a Gumroad license key once online against the 6 edition product_ids,
+    enforce the uses cap (default 2), and bind the verified edition offline to ELG-HW-..."""
+    cov_ok, live_digest, broken = verify_covenant_integrity()
+    if not cov_ok:
+        return {
+            "ok": False,
+            "code": "ERR-INTEGRITY-ANCHOR",
+            "reason": "Core software integrity anchors are missing or modified.",
+            "broken_modules": broken,
+            "payload": {},
+        }
+
+    clean_key = str(license_key or "").strip()
+    if not clean_key or len(clean_key) < 8 or len(clean_key) > 128 or any(ord(ch) < 33 for ch in clean_key):
+        return {
+            "ok": False,
+            "code": "ERR-LICENSE-FORGED",
+            "reason": "Gumroad license key format is invalid.",
+            "payload": {},
+        }
+
+    product_map = {sku: pid for sku, pid in gumroad_product_ids().items() if pid}
+    if not product_map:
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-UNCONFIGURED",
+            "reason": (
+                "No Gumroad product IDs are configured in this build. "
+                "Set GUMROAD_PRODUCT_IDS in license_guard.py (or EL_GRANDE_GUMROAD_PRODUCT_ID_* env vars) "
+                "or activate with an offline ELG1... key."
+            ),
+            "payload": {},
+        }
+
+    # Try the active build edition's product_id first, then the remaining configured editions.
+    preferred_sku = os.getenv("EL_GRANDE_EDITION", "").strip().lower()
+    ordered_candidates: list[tuple[str, str]] = []
+    if preferred_sku in product_map:
+        ordered_candidates.append((preferred_sku, product_map[preferred_sku]))
+    for sku, pid in product_map.items():
+        if sku != preferred_sku:
+            ordered_candidates.append((sku, pid))
+
+    max_uses = gumroad_max_uses()
+    matched: tuple[str, str, dict] | None = None
+    saw_network_error = False
+
+    # Step 1: Probe with increment_uses_count=false so wrong products or over-cap keys never burn a use.
+    for sku, pid in ordered_candidates:
+        try:
+            status, body = _post_gumroad_verify(pid, clean_key, increment_uses_count=False, timeout=timeout)
+        except Exception:
+            saw_network_error = True
+            continue
+        if status == 200 and body.get("success") is True:
+            matched = (sku, pid, body)
+            break
+
+    if matched is None:
+        if saw_network_error:
+            return {
+                "ok": False,
+                "code": "ERR-GUMROAD-NETWORK",
+                "reason": (
+                    "Could not reach Gumroad to verify your license key. "
+                    "Connect to the internet once for initial activation; after activation El Grande runs offline forever."
+                ),
+                "payload": {},
+            }
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-INVALID",
+            "reason": "Gumroad did not recognize this license key for any El Grande edition.",
+            "payload": {},
+        }
+
+    matched_sku, matched_pid, probe_body = matched
+    purchase = probe_body.get("purchase") if isinstance(probe_body.get("purchase"), dict) else {}
+    if (
+        purchase.get("refunded")
+        or purchase.get("chargebacked")
+        or purchase.get("disputed")
+        or purchase.get("subscription_ended_at")
+        or purchase.get("subscription_failed_at")
+    ):
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-REVOKED",
+            "reason": "This Gumroad purchase was refunded, disputed, or cancelled and cannot be activated.",
+            "payload": {},
+        }
+
+    uses_before = int(probe_body.get("uses", 0) or 0)
+    if uses_before >= max_uses:
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-USES-EXCEEDED",
+            "reason": (
+                f"This Gumroad license key has already reached its activation limit "
+                f"({uses_before}/{max_uses} machines). Contact support for a hardware transfer."
+            ),
+            "payload": {},
+        }
+
+    # Step 2: Increment Gumroad's activation counter once on the matched product_id.
+    try:
+        commit_status, commit_body = _post_gumroad_verify(
+            matched_pid, clean_key, increment_uses_count=True, timeout=timeout
+        )
+    except Exception:
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-NETWORK",
+            "reason": "Lost connection to Gumroad while completing activation. Please try again.",
+            "payload": {},
+        }
+
+    if commit_status != 200 or commit_body.get("success") is not True:
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-INVALID",
+            "reason": str(commit_body.get("message") or "Gumroad activation failed."),
+            "payload": {},
+        }
+
+    uses_after = int(commit_body.get("uses", uses_before + 1) or (uses_before + 1))
+    if uses_after > max_uses:
+        return {
+            "ok": False,
+            "code": "ERR-GUMROAD-USES-EXCEEDED",
+            "reason": (
+                f"This Gumroad license key exceeded its activation limit "
+                f"({uses_after}/{max_uses} machines). Contact support for a hardware transfer."
+            ),
+            "payload": {},
+        }
+
+    commit_purchase = commit_body.get("purchase") if isinstance(commit_body.get("purchase"), dict) else purchase
+    import editions as _editions
+
+    new_modules = list(_editions.EDITIONS[matched_sku].modules)
+    if existing_modules:
+        combined = _editions.normalize_entitlements(list(existing_modules) + new_modules)
+    else:
+        combined = _editions.normalize_entitlements(new_modules)
+    resolved_edition = _editions.edition_sku_for_modules(combined)
+
+    live_mid = (expected_machine_id or machine_id()).strip().upper()
+    licensee = str(commit_purchase.get("full_name") or commit_purchase.get("email") or "").strip()
+    order_id = str(commit_purchase.get("order_number") or commit_purchase.get("sale_id") or "").strip()
+    issued_at = str(commit_purchase.get("sale_timestamp") or datetime.now(timezone.utc).isoformat(timespec="seconds")).strip()
+
+    receipt = _mint_gumroad_receipt(
+        live_mid=live_mid,
+        covenant_digest=live_digest,
+        edition_sku=resolved_edition,
+        entitlements=combined,
+        gumroad_product_id=matched_pid,
+        gumroad_key=clean_key,
+        uses=uses_after,
+        licensee=licensee,
+        order_id=order_id,
+        issued_at=issued_at,
+    )
+    verified = verify_license_key(receipt, expected_machine_id=live_mid)
+    if not verified.get("ok"):
+        return verified
+    verified["stored_key"] = receipt
+    verified["gumroad_product_id"] = matched_pid
+    verified["gumroad_uses"] = uses_after
+    return verified
+
+
 def verify_license_key(
     license_key: str,
     *,
@@ -507,6 +908,13 @@ def verify_license_key(
 
     raw = re.sub(r"\s+", "", str(license_key or "").strip())
     parts = raw.split(".")
+    if len(parts) == 3 and parts[0] == "ELG-GUM1":
+        return _verify_gumroad_receipt(
+            parts,
+            live_digest=live_digest,
+            expected_machine_id=expected_machine_id,
+            public_key_bytes=public_key_bytes,
+        )
     if len(parts) != 3 or parts[0] != "ELG1":
         return {
             "ok": False,
@@ -632,13 +1040,27 @@ def load_stored_license_key(con=None) -> str:
 
 
 def activate_license(con, license_key: str, *, actor: dict | None = None, remote_ip: str = "") -> dict:
-    """Verify and save a hardware-bound one-time license key on this machine."""
+    """Verify and save a hardware-bound one-time license key (ELG1 or Gumroad) on this machine."""
     init(con)
-    res = verify_license_key(license_key)
+    stripped = str(license_key or "").strip()
+    compact = re.sub(r"\s+", "", stripped)
+    if compact.startswith("ELG1.") or compact.startswith("ELG-GUM1."):
+        res = verify_license_key(compact)
+        stored_key = compact
+    else:
+        # Preserve any already-verified entitlements on this same machine when stacking standalone Gumroad apps.
+        existing_modules: list[str] = []
+        prior_key = load_stored_license_key(con)
+        if prior_key:
+            prior_res = verify_license_key(prior_key)
+            if prior_res.get("ok"):
+                existing_modules = list(prior_res.get("entitlements") or [])
+        res = verify_gumroad_license_key(stripped, existing_modules=existing_modules)
+        stored_key = str(res.get("stored_key") or "")
     if not res["ok"]:
         raise PermissionError(f"{res['code']}: {res['reason']}")
 
-    clean_key = re.sub(r"\s+", "", str(license_key or "").strip())
+    clean_key = stored_key
     payload = res["payload"]
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     con.execute(
@@ -1178,8 +1600,9 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
             '<p>Paste your hardware-bound El Grande license key below to unlock this machine:</p>'
             f'<p class="mid">Your Machine ID: <code>{esc(mid)}</code></p>'
             '<form method="post" action="/license/activate">'
+            '<p style="font-size:13px;color:#94a3b8;margin:4px 0 8px">Paste your <strong>Gumroad license key</strong> (verified once online, then locked to this Machine ID offline forever) or an offline <code>ELG1...</code> key.</p>'
             '<textarea name="license_key" rows="3" required spellcheck="false" '
-            'placeholder="ELG1.eyJ..."></textarea>'
+            'placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX or ELG1.eyJ..."></textarea>'
             '<button type="submit">Activate Hardware-Bound License</button>'
             '</form></div>'
         )
@@ -1324,9 +1747,9 @@ def render_license_page(con, *, status: str = "", error: str = "") -> str:
             + '</div></section>'
         )
         + '<section class="panel"><h2>Activate or Update Hardware-Bound License Key</h2>'
-        '<p class="small muted">Provide your Machine ID above when ordering or transferring hardware, then paste your signed one-time license key below.</p>'
+        '<p class="small muted">Paste your Gumroad license key (verified once online and hardware-bound to your Machine ID above, then runs offline forever) or an offline signed ELG1 key.</p>'
         '<form method="post" action="/license/activate">'
-        '<label>El Grande License Key (ELG1...)<textarea name="license_key" rows="3" required spellcheck="false" placeholder="ELG1.eyJ..."></textarea></label>'
+        '<label>License Key (Gumroad key or ELG1... key)<textarea name="license_key" rows="3" required spellcheck="false" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX or ELG1.eyJ..."></textarea></label>'
         '<div class="footactions"><button type="submit">Verify &amp; Activate License</button></div>'
         '</form></section>'
     )

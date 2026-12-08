@@ -6,6 +6,7 @@ import base64
 from contextlib import closing
 import http.client
 import json
+import sqlite3
 import os
 from pathlib import Path
 import secrets
@@ -320,6 +321,202 @@ class FailClosedAndInstallerEnforcementTests(unittest.TestCase):
         self.assertIn("EL_GRANDE_REQUIRE_LICENSE=1", build_cros)
         self.assertIn("EL_GRANDE_REQUIRE_LICENSE=1", spec)
         self.assertIn("edition.env", iss)
+
+
+
+
+class GumroadZeroServerLicensingTests(unittest.TestCase):
+    def setUp(self):
+        self._env_backup = os.environ.copy()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self._tmp.name) / "tickets.sqlite3"
+        self.lic_path = Path(self._tmp.name) / "license.key"
+        os.environ["EL_GRANDE_LICENSE_FILE"] = str(self.lic_path)
+        os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
+        os.environ["EL_GRANDE_GUMROAD_PRODUCT_ID_OUTREACH"] = "gum-prod-outreach"
+        os.environ["EL_GRANDE_GUMROAD_PRODUCT_ID_DIALER"] = "gum-prod-dialer"
+        os.environ["EL_GRANDE_GUMROAD_PRODUCT_ID_POS"] = "gum-prod-pos"
+        os.environ["EL_GRANDE_GUMROAD_PRODUCT_ID_SHOP_DESK"] = "gum-prod-shop-desk"
+        os.environ["EL_GRANDE_GUMROAD_PRODUCT_ID_BANK_LEDGER"] = "gum-prod-bank-ledger"
+        os.environ["EL_GRANDE_GUMROAD_PRODUCT_ID_SUITE"] = "gum-prod-suite"
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self._env_backup)
+        self._tmp.cleanup()
+
+    def _make_con(self):
+        con = sqlite3.connect(str(self.db_path))
+        con.row_factory = sqlite3.Row
+        license_guard.init(con)
+        return con
+
+    def _mock_gumroad_urlopen(self, valid_keys: dict[str, dict]):
+        """Fake Gumroad /v2/licenses/verify endpoint tracking increment_uses_count."""
+        import io
+        import urllib.error
+        from urllib.parse import parse_qs
+
+        calls = []
+
+        class _Resp:
+            def __init__(self, data: dict, status: int = 200):
+                self._raw = json.dumps(data).encode("utf-8")
+                self.status = status
+
+            def read(self):
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=12.0):
+            parsed = {k: v[0] for k, v in parse_qs(req.data.decode("utf-8")).items()}
+            pid = parsed["product_id"]
+            lkey = parsed["license_key"]
+            inc = parsed["increment_uses_count"] == "true"
+            calls.append((pid, lkey, inc))
+            rec = valid_keys.get(lkey)
+            if rec is None or rec["product_id"] != pid:
+                err_body = json.dumps({"success": False, "message": "License not found"}).encode("utf-8")
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(err_body))
+            if inc:
+                rec["uses"] += 1
+            return _Resp({
+                "success": True,
+                "uses": rec["uses"],
+                "purchase": {
+                    "email": rec.get("email", "buyer@example.com"),
+                    "full_name": rec.get("full_name", "Shop Owner"),
+                    "order_number": rec.get("order_number", "900123"),
+                    "sale_timestamp": "2026-12-08T12:00:00Z",
+                    "refunded": rec.get("refunded", False),
+                    "chargebacked": rec.get("chargebacked", False),
+                    "disputed": rec.get("disputed", False),
+                },
+            })
+
+        return fake_urlopen, calls
+
+    def test_all_six_gumroad_product_ids_map_and_run_offline_forever(self):
+        from unittest.mock import patch
+
+        expected = {
+            "outreach": ("gum-prod-outreach", ["outreach"]),
+            "dialer": ("gum-prod-dialer", ["dialer"]),
+            "pos": ("gum-prod-pos", ["pos"]),
+            "shop_desk": ("gum-prod-shop-desk", ["shop_desk"]),
+            "bank_ledger": ("gum-prod-bank-ledger", ["bank_ledger"]),
+            "suite": ("gum-prod-suite", list(editions.ALL_MODULES)),
+        }
+        mapping = license_guard.gumroad_product_ids()
+        for sku, (pid, expected_mods) in expected.items():
+            self.assertEqual(mapping[sku], pid)
+            self.assertEqual(license_guard.edition_for_gumroad_product_id(pid), sku)
+
+            # Fresh DB & license file per edition
+            if self.db_path.exists():
+                self.db_path.unlink()
+            if self.lic_path.exists():
+                self.lic_path.unlink()
+
+            gkey = f"GUMROAD-{sku.upper()}-1111-2222"
+            fake_urlopen, calls = self._mock_gumroad_urlopen({
+                gkey: {"product_id": pid, "uses": 0, "order_number": f"ORD-{sku}"},
+            })
+            con = self._make_con()
+            try:
+                with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                    payload = license_guard.activate_license(con, gkey)
+                self.assertEqual(payload["source"], "gumroad")
+                self.assertEqual(payload["machine_id"], license_guard.machine_id())
+                self.assertEqual(payload["entitlements"], expected_mods)
+                self.assertEqual(payload["edition"], sku)
+                self.assertEqual(sum(1 for _, _, inc in calls if inc), 1)
+
+                stored = license_guard.load_stored_license_key(con)
+                self.assertTrue(stored.startswith("ELG-GUM1."))
+
+                # Must now verify 100% offline forever with ZERO network calls!
+                with patch("urllib.request.urlopen", side_effect=AssertionError("Must not hit network after activation")):
+                    guard = license_guard.check_runtime_guard(con)
+                    ent = license_guard.active_entitlements(con)
+                self.assertTrue(guard["allowed"])
+                self.assertEqual(guard["code"], "OK")
+                self.assertEqual(ent["modules"], expected_mods)
+                self.assertEqual(ent["edition"], sku)
+            finally:
+                con.close()
+
+    def test_gumroad_caps_uses_at_two_and_rejects_refunded(self):
+        from unittest.mock import patch
+
+        con = self._make_con()
+        try:
+            # Already at 2 uses -> must reject BEFORE incrementing
+            fake_urlopen, calls = self._mock_gumroad_urlopen({
+                "MAXED-KEY-1111-2222": {"product_id": "gum-prod-pos", "uses": 2},
+                "REFUND-KEY-1111-2222": {"product_id": "gum-prod-pos", "uses": 0, "refunded": True},
+                "SECOND-USE-1111-2222": {"product_id": "gum-prod-pos", "uses": 1},
+            })
+            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                with self.assertRaises(PermissionError) as ctx1:
+                    license_guard.activate_license(con, "MAXED-KEY-1111-2222")
+                self.assertIn("ERR-GUMROAD-USES-EXCEEDED", str(ctx1.exception))
+                self.assertEqual(sum(1 for _, _, inc in calls if inc), 0)
+
+                with self.assertRaises(PermissionError) as ctx2:
+                    license_guard.activate_license(con, "REFUND-KEY-1111-2222")
+                self.assertIn("ERR-GUMROAD-REVOKED", str(ctx2.exception))
+                self.assertEqual(sum(1 for _, _, inc in calls if inc), 0)
+
+                # uses=1 -> increments to 2 (within cap of 2) -> succeeds!
+                payload = license_guard.activate_license(con, "SECOND-USE-1111-2222")
+                self.assertEqual(payload["gumroad_uses"], 2)
+                self.assertEqual(payload["entitlements"], ["pos"])
+        finally:
+            con.close()
+
+    def test_gumroad_receipt_locks_to_machine_id_and_rejects_tampering_and_stacks_apps(self):
+        import base64
+        from unittest.mock import patch
+
+        con = self._make_con()
+        try:
+            fake_urlopen, _ = self._mock_gumroad_urlopen({
+                "POS-KEY-AAAA-BBBB": {"product_id": "gum-prod-pos", "uses": 0},
+                "DIALER-KEY-CCCC-DDDD": {"product_id": "gum-prod-dialer", "uses": 0},
+            })
+            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                license_guard.activate_license(con, "POS-KEY-AAAA-BBBB")
+
+            stored = license_guard.load_stored_license_key(con)
+            # Copying receipt to a different Machine ID must fail with ERR-HW-MISMATCH
+            other = license_guard.verify_license_key(stored, expected_machine_id="ELG-HW-9999-9999-9999-9999")
+            self.assertFalse(other["ok"])
+            self.assertEqual(other["code"], "ERR-HW-MISMATCH")
+
+            # Tampering with entitlements inside the receipt must fail with ERR-LICENSE-FORGED
+            prefix, b64_payload, b64_mac = stored.split(".")
+            raw_json = json.loads(base64.urlsafe_b64decode(b64_payload + "===").decode("utf-8"))
+            raw_json["entitlements"] = list(editions.ALL_MODULES)
+            tampered_b64 = base64.urlsafe_b64encode(
+                json.dumps(raw_json, separators=(",", ":"), sort_keys=True).encode("utf-8")
+            ).decode("ascii").rstrip("=")
+            tampered = f"{prefix}.{tampered_b64}.{b64_mac}"
+            res_tampered = license_guard.verify_license_key(tampered)
+            self.assertFalse(res_tampered["ok"])
+            self.assertEqual(res_tampered["code"], "ERR-LICENSE-FORGED")
+
+            # Stacking a second standalone Gumroad app on the same machine unlocks both
+            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                payload2 = license_guard.activate_license(con, "DIALER-KEY-CCCC-DDDD")
+            self.assertEqual(set(payload2["entitlements"]), {"pos", "dialer"})
+        finally:
+            con.close()
 
 
 if __name__ == "__main__":

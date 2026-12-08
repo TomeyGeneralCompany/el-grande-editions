@@ -72,3 +72,10 @@ python3 tools/el_grande_license_tool.py --mint \
 - **7-module integrity seal untouched:** All 7 `_COVENANT_ANCHOR` modules remain intact in one codebase, preserving `EXPECTED_COVENANT_SHA256` without alteration.
 - **Legacy key compatibility:** Older `ELG1` keys minted without an `entitlements` field automatically unlock the full `suite`.
 - **Lean startup for standalone buyers:** `pos` and `bank_ledger` editions only boot Desk (`:8765`), skipping Ollama/Qwen and the Flask Outreach service.
+
+## Zero-Server Gumroad Activation (Alternative to Minting `ELG1` Keys)
+
+`/license` accepts **both** Gumroad license keys and offline-signed `ELG1` keys:
+
+1. Configure your 6 Gumroad `product_id`s in `integrations/all_by_devoll/license_guard.py` (`GUMROAD_PRODUCT_IDS`) or via environment variables (`EL_GRANDE_GUMROAD_PRODUCT_ID_OUTREACH`, `_DIALER`, `_POS`, `_SHOP_DESK`, `_BANK_LEDGER`, `_SUITE`, or `EL_GRANDE_GUMROAD_PRODUCT_IDS` JSON).
+2. On first boot, the buyer pastes their Gumroad license key on `/license`. El Grande calls Gumroad's `/v2/licenses/verify` once (capped at `2` machine activations via `GUMROAD_MAX_USES`), binds the verified edition to the local `ELG-HW-...` Machine ID as an `ELG-GUM1` receipt, and runs **100% offline forever after**.
