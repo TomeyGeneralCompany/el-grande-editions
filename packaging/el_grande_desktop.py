@@ -247,7 +247,36 @@ def _autopilot_loop(stop_event: threading.Event, log: logging.Logger) -> None:
             return
 
 
-def _run_control_window(stop_event: threading.Event, log: logging.Logger) -> bool:
+def _load_edition_profile(root: Path, cli_edition: str = "") -> dict:
+    edition_file = root / "edition.env"
+    if edition_file.is_file():
+        for line in edition_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+    if cli_edition:
+        os.environ["EL_GRANDE_EDITION"] = cli_edition.strip()
+    import editions
+    import license_guard
+    import sqlite3
+    db_path = Path(os.environ.get("ABD_DB", ""))
+    if db_path.is_file():
+        con = sqlite3.connect(str(db_path))
+        con.row_factory = sqlite3.Row
+        try:
+            ent = license_guard.active_entitlements(con)
+        finally:
+            con.close()
+    else:
+        ent = license_guard.active_entitlements(None)
+    # Apply edition-specific default env toggles without overriding explicit user config
+    for k, v in editions.default_env_for_edition(ent.get("modules") or ["suite"]).items():
+        os.environ.setdefault(k, v)
+    ent["services"] = editions.required_services_for_modules(ent.get("modules") or ["suite"])
+    return ent
+
+
+def _run_control_window(stop_event: threading.Event, log: logging.Logger, edition_info: dict | None = None) -> bool:
     """Show a clean pure-black + teal control window so users can reopen or quit El Grande."""
     try:
         import tkinter as tk
@@ -257,17 +286,21 @@ def _run_control_window(stop_event: threading.Event, log: logging.Logger) -> boo
         win = tk.Tk()
     except Exception:
         return False
-    win.title(f"El Grande v{APP_VERSION} — Tomey General Company")
-    win.geometry("420x250")
+    ent = edition_info or {}
+    ed_name = str(ent.get("edition_name") or "El Grande")
+    home_url = str(ent.get("home_url") or DESK_URL)
+    unlocked = set(ent.get("modules") or ["outreach", "dialer", "pos", "shop_desk", "bank_ledger"])
+    win.title(f"{ed_name} v{APP_VERSION} — Tomey General Company")
+    win.geometry("440x260")
     win.configure(bg="#000000")
     win.resizable(False, False)
 
     tk.Label(
-        win, text="EL GRANDE", fg="#ffffff", bg="#000000", font=("Segoe UI", 22, "bold")
+        win, text=ed_name.upper()[:30], fg="#ffffff", bg="#000000", font=("Segoe UI", 16, "bold")
     ).pack(pady=(20, 4))
     tk.Label(
         win,
-        text="Desk (:8765), Prospects (:5050) & Autopilot are running locally.",
+        text="Running locally on this computer (zero cloud lock-in).",
         fg="#00c4bf",
         bg="#000000",
         font=("Segoe UI", 10),
@@ -280,17 +313,25 @@ def _run_control_window(stop_event: threading.Event, log: logging.Logger) -> boo
         "activeforeground": "#ffffff",
         "relief": "flat",
         "font": ("Segoe UI", 11, "bold"),
-        "width": 26,
+        "width": 28,
         "pady": 8,
         "cursor": "hand2",
     }
-    tk.Button(win, text="Open El Grande Desk", command=lambda: webbrowser.open(DESK_URL), **btn_style).pack(pady=5)
-    tk.Button(
-        win,
-        text="Open Prospects & Outreach",
-        command=lambda: webbrowser.open("http://127.0.0.1:5050/prospects"),
-        **btn_style,
-    ).pack(pady=5)
+    tk.Button(win, text=f"Open {ed_name[:22]}", command=lambda: webbrowser.open(home_url), **btn_style).pack(pady=5)
+    if ent.get("is_suite") and ("outreach" in unlocked or "dialer" in unlocked):
+        tk.Button(
+            win,
+            text="Open Prospects & Dialer",
+            command=lambda: webbrowser.open("http://127.0.0.1:5050/prospects"),
+            **btn_style,
+        ).pack(pady=5)
+    else:
+        tk.Button(
+            win,
+            text="License & Suite Upgrades",
+            command=lambda: webbrowser.open(f"{DESK_URL}/license"),
+            **btn_style,
+        ).pack(pady=5)
 
     def _quit():
         stop_event.set()
@@ -327,6 +368,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="El Grande cross-platform desktop runtime")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     parser.add_argument("--background", action="store_true", help="Run headless without control window")
+    parser.add_argument(
+        "--edition",
+        default="",
+        help="Optional preview/build edition SKU (outreach, dialer, pos, shop_desk, bank_ledger, suite)",
+    )
     parser.add_argument("--version", action="store_true", help="Print version and exit")
     args = parser.parse_args(argv)
 
@@ -334,49 +380,61 @@ def main(argv: list[str] | None = None) -> int:
         print(f"El Grande {APP_VERSION}")
         return 0
 
-    # Single-instance fast path: if already running, just open the Desk tab
-    if _port_open(8765) and _port_open(5050):
-        if not args.no_browser and not args.background:
-            webbrowser.open(DESK_URL)
-        return 0
-
     root = _bundle_root()
     cfg_dir, data_dir, outreach_dir = _ensure_home_dirs()
     log = _setup_logging(data_dir)
     _configure_environment(root, cfg_dir, data_dir, outreach_dir)
-    _maybe_start_ollama(log)
+    edition_info = _load_edition_profile(root, args.edition)
+    services = set(edition_info.get("services") or ("desk", "outreach", "qwen-controller"))
+    home_url = str(edition_info.get("home_url") or DESK_URL)
+    need_outreach = "outreach" in services
+    need_qwen = "qwen-controller" in services
+
+    # Single-instance fast path: if already running, open the active edition home URL
+    if _port_open(8765) and (not need_outreach or _port_open(5050)):
+        if not args.no_browser and not args.background:
+            webbrowser.open(home_url)
+        return 0
+
+    if need_qwen:
+        _maybe_start_ollama(log)
     if not args.background:
         _install_macos_launch_agent(log)
 
     stop_event = threading.Event()
-    for name, target in (
-        ("qwen-controller", _serve_qwen_controller),
-        ("desk", _serve_desk),
-        ("outreach", lambda: _serve_outreach(log)),
-    ):
+    service_table = [("desk", _serve_desk)]
+    if need_qwen:
+        service_table.insert(0, ("qwen-controller", _serve_qwen_controller))
+    if need_outreach:
+        service_table.append(("outreach", lambda: _serve_outreach(log)))
+
+    for name, target in service_table:
         threading.Thread(
             target=_supervise, args=(name, target, stop_event, log), name=f"eg-{name}", daemon=True
         ).start()
 
-    threading.Thread(
-        target=_autopilot_loop, args=(stop_event, log), name="eg-autopilot", daemon=True
-    ).start()
+    if "outreach" in (edition_info.get("modules") or []):
+        threading.Thread(
+            target=_autopilot_loop, args=(stop_event, log), name="eg-autopilot", daemon=True
+        ).start()
 
     deadline = time.monotonic() + 20.0
     while time.monotonic() < deadline:
-        if _port_open(8765) and _port_open(5050):
+        if _port_open(8765) and (not need_outreach or _port_open(5050)):
             break
         time.sleep(0.2)
 
     log.info(
-        "El Grande desktop ready (desk=%s outreach=%s controller=%s)",
+        "%s ready (edition=%s desk=%s outreach=%s controller=%s)",
+        edition_info.get("edition_name", "El Grande"),
+        edition_info.get("edition", "suite"),
         _port_open(8765),
         _port_open(5050),
         _port_open(8766),
     )
 
     if not args.no_browser and not args.background:
-        webbrowser.open(DESK_URL)
+        webbrowser.open(home_url)
 
     def _handle_sig(_signum, _frame):
         stop_event.set()
@@ -391,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     if not args.background and not args.no_browser:
-        if _run_control_window(stop_event, log):
+        if _run_control_window(stop_event, log, edition_info=edition_info):
             return 0
 
     try:

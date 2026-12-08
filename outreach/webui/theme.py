@@ -540,37 +540,77 @@ pre.log {
 """
 
 
+def _active_edition_state() -> dict:
+    try:
+        import os
+        from pathlib import Path
+        import sqlite3
+        import sys
+        desk_dir = Path(__file__).resolve().parents[2] / "integrations" / "all_by_devoll"
+        if str(desk_dir) not in sys.path:
+            sys.path.insert(0, str(desk_dir))
+        import license_guard
+        db_path = Path(os.getenv("ABD_DB", str(desk_dir / "data" / "tickets.sqlite3")))
+        if db_path.is_file():
+            con = sqlite3.connect(str(db_path))
+            con.row_factory = sqlite3.Row
+            try:
+                return license_guard.active_entitlements(con)
+            finally:
+                con.close()
+        return license_guard.active_entitlements(None)
+    except Exception:
+        return {
+            "edition": "suite",
+            "edition_name": "El Grande Complete Suite",
+            "modules": ["outreach", "dialer", "pos", "shop_desk", "bank_ledger"],
+            "is_suite": True,
+            "home_url": "http://127.0.0.1:8765/#dashboard",
+            "upgrade_price_usd": 0,
+        }
+
+
 def _sidebar_html(active: str) -> str:
+    ent = _active_edition_state()
+    unlocked = set(ent.get("modules") or [])
+    is_suite = bool(ent.get("is_suite", True))
     sidebar_active = "dialer" if active == "dialer" else "prospects"
     links = [
-        ("dashboard", "http://127.0.0.1:8765/#dashboard", "⌂ &nbsp;Dashboard"),
-        ("jobs", "http://127.0.0.1:8765/#jobs", "⚒ &nbsp;Jobs"),
-        ("calendar", "http://127.0.0.1:8765/#calendar", "▦ &nbsp;Calendar"),
-        ("pos", "http://127.0.0.1:8765/pos", "▦ &nbsp;Point of Sale"),
-        ("inventory", "http://127.0.0.1:8765/inventory", "Inventory"),
-        ("purchases", "http://127.0.0.1:8765/purchases", "Purchase orders"),
-        ("work-orders", "http://127.0.0.1:8765/work-orders", "Work orders"),
-        ("recurring", "http://127.0.0.1:8765/recurring", "↻ &nbsp;Recurring Plans"),
-        ("customers", "http://127.0.0.1:8765/#jobs", "♙ &nbsp;Customers"),
-        ("invoices", "http://127.0.0.1:8765/#jobs", "▤ &nbsp;Invoices"),
-        ("bank", "http://127.0.0.1:8765/bank", "$ &nbsp;Money &amp; Banks"),
-        ("safe", "http://127.0.0.1:8765/bank#cash-count", "▣ &nbsp;Safe Count"),
-        ("prospects", "/prospects", "◎ &nbsp;Prospects &amp; Outreach"),
-        ("dialer", "/dialer", "☎ &nbsp;Power Dialer"),
-        ("reports", "http://127.0.0.1:8765/reports/accountant", "▥ &nbsp;Reports &amp; Tax Export"),
-        ("setup", "http://127.0.0.1:8765/setup", "✦ &nbsp;Setup Wizard"),
-        ("staff", "http://127.0.0.1:8765/staff", "♙ &nbsp;Staff &amp; Roles"),
-        ("vault", "http://127.0.0.1:8765/owner-vault", "⚿ &nbsp;Owner Vault"),
-        ("license", "http://127.0.0.1:8765/license", "⚷ &nbsp;License"),
-        ("settings", "http://127.0.0.1:8765/settings", "⚙ &nbsp;Settings"),
+        ("shop_desk", "dashboard", "http://127.0.0.1:8765/#dashboard", "⌂ &nbsp;Dashboard"),
+        ("shop_desk", "jobs", "http://127.0.0.1:8765/#jobs", "⚒ &nbsp;Jobs"),
+        ("shop_desk", "calendar", "http://127.0.0.1:8765/#calendar", "▦ &nbsp;Calendar"),
+        ("pos", "pos", "http://127.0.0.1:8765/pos", "▦ &nbsp;Point of Sale"),
+        ("shop_desk", "inventory", "http://127.0.0.1:8765/inventory", "Inventory"),
+        ("shop_desk", "purchases", "http://127.0.0.1:8765/purchases", "Purchase orders"),
+        ("shop_desk", "work-orders", "http://127.0.0.1:8765/work-orders", "Work orders"),
+        ("shop_desk", "recurring", "http://127.0.0.1:8765/recurring", "↻ &nbsp;Recurring Plans"),
+        ("shop_desk", "customers", "http://127.0.0.1:8765/#jobs", "♙ &nbsp;Customers"),
+        ("shop_desk", "invoices", "http://127.0.0.1:8765/#jobs", "▤ &nbsp;Invoices"),
+        ("bank_ledger", "bank", "http://127.0.0.1:8765/bank", "$ &nbsp;Money &amp; Banks"),
+        ("bank_ledger", "safe", "http://127.0.0.1:8765/bank#cash-count", "▣ &nbsp;Safe Count"),
+        ("outreach", "prospects", "/prospects", "◎ &nbsp;Prospects &amp; Outreach"),
+        ("dialer", "dialer", "/dialer", "☎ &nbsp;Power Dialer"),
+        ("bank_ledger", "reports", "http://127.0.0.1:8765/reports/accountant", "▥ &nbsp;Reports &amp; Tax Export"),
+        (None, "setup", "http://127.0.0.1:8765/setup", "✦ &nbsp;Setup Wizard"),
+        (None, "staff", "http://127.0.0.1:8765/staff", "♙ &nbsp;Staff &amp; Roles"),
+        ("bank_ledger", "vault", "http://127.0.0.1:8765/owner-vault", "⚿ &nbsp;Owner Vault"),
+        (None, "license", "http://127.0.0.1:8765/license", "⚷ &nbsp;License"),
+        (None, "settings", "http://127.0.0.1:8765/settings", "⚙ &nbsp;Settings"),
     ]
     nav_items = "".join(
         f'<a href="{href}"' + (' class="active"' if key == sidebar_active else "") + f">{label}</a>"
-        for key, href, label in links
+        for mod, key, href, label in links
+        if mod is None or mod in unlocked
+    )
+    brand_href = html.escape(str(ent.get("home_url") or "http://127.0.0.1:8765/#dashboard"), quote=True)
+    upgrade_html = (
+        ""
+        if is_suite
+        else f'<div style="margin-top:8px"><a href="http://127.0.0.1:8765/license" style="color:#00c4bf;font-weight:700">✦ Upgrade to Full Suite (${int(ent.get("upgrade_price_usd", 119))})</a></div>'
     )
     return (
         '<aside class="sidebar">'
-        '<a href="http://127.0.0.1:8765/#dashboard" class="sidebar-brand" aria-label="Tomey General Company LLC">'
+        f'<a href="{brand_href}" class="sidebar-brand" aria-label="Tomey General Company LLC">'
         '<img src="/brand/logo.png" alt="Tomey General Company LLC logo">'
         '</a>'
         f'<div class="sidebar-links">{nav_items}</div>'
@@ -578,24 +618,28 @@ def _sidebar_html(active: str) -> str:
         '<strong>● System status</strong>'
         f'<div>El Grande v{APP_VERSION}</div>'
         '<a href="http://127.0.0.1:8765/health">View connection status</a>'
-        '</div>'
+        + upgrade_html
+        + '</div>'
         '</aside>'
     )
 
 
 def _subnav_html(active: str) -> str:
+    ent = _active_edition_state()
+    unlocked = set(ent.get("modules") or [])
     tabs = [
-        ("prospects", "/prospects", "Prospects"),
-        ("discovery", "/", "Lead Discovery"),
-        ("dialer", "/dialer", "Power Dialer"),
-        ("drafts", "/email-drafts", "Email Drafts"),
-        ("outreach", "/outreach", "Campaigns"),
-        ("terminal", "/terminal", "Run Log"),
-        ("templates", "http://127.0.0.1:8765/settings/templates", "Email Templates"),
+        ("outreach", "prospects", "/prospects", "Prospects"),
+        ("outreach", "discovery", "/", "Lead Discovery"),
+        ("dialer", "dialer", "/dialer", "Power Dialer"),
+        ("outreach", "drafts", "/email-drafts", "Email Drafts"),
+        ("outreach", "outreach", "/outreach", "Campaigns"),
+        ("outreach", "terminal", "/terminal", "Run Log"),
+        ("outreach", "templates", "http://127.0.0.1:8765/settings/templates", "Email Templates"),
     ]
     items = "".join(
         f'<a href="{href}"' + (' class="active"' if key == active else "") + f">{label}</a>"
-        for key, href, label in tabs
+        for mod, key, href, label in tabs
+        if mod in unlocked
     )
     return f'<nav class="outreach-subnav" aria-label="Outreach tools">{items}</nav>'
 

@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from flask import Flask, Response, jsonify, request, send_file
+from flask import Flask, Response, jsonify, redirect, request, send_file
 
 BASE = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
@@ -33,6 +33,63 @@ app = Flask(__name__)
 app.register_blueprint(outreach_api_bp)
 app.register_blueprint(prospects_bp)
 app.register_blueprint(dialer_bp)
+
+
+def _load_desk_entitlements():
+    """Load authoritative signed license guard & edition entitlements from Desk."""
+    import sqlite3
+    desk_dir = BASE.parent / "integrations" / "all_by_devoll"
+    if str(desk_dir) not in sys.path:
+        sys.path.insert(0, str(desk_dir))
+    import editions as _editions
+    import license_guard as _lg
+
+    db_path = Path(os.getenv("ABD_DB", str(desk_dir / "data" / "tickets.sqlite3")))
+    if db_path.is_file():
+        con = sqlite3.connect(str(db_path))
+        con.row_factory = sqlite3.Row
+        try:
+            guard = _lg.check_runtime_guard(con)
+            ent = _lg.active_entitlements(con)
+        finally:
+            con.close()
+    else:
+        guard = _lg.check_runtime_guard(None)
+        ent = _lg.active_entitlements(None)
+    return _editions, _lg, guard, ent
+
+
+@app.before_request
+def _enforce_license_and_edition():
+    path = request.path or "/"
+    if path.startswith("/brand/") or path.startswith("/static/") or path in ("/health", "/favicon.ico"):
+        return None
+    try:
+        _editions, _lg, guard, ent = _load_desk_entitlements()
+    except Exception:
+        return None
+    if not guard.get("allowed"):
+        if path.startswith("/api/"):
+            return jsonify({"ok": False, "error": guard.get("code", "ERR-UNACTIVATED"), "reason": guard.get("reason", "")}), 403
+        return Response(_lg.render_lockout_page(guard), status=403, mimetype="text/html")
+    req_mod = _editions.required_module_for_outreach_path(path)
+    if req_mod is None or req_mod in (ent.get("modules") or []):
+        return None
+    if request.method == "GET" and path == "/" and "dialer" in (ent.get("modules") or []):
+        return redirect("/dialer", code=302)
+    if path.startswith("/api/"):
+        return jsonify({
+            "ok": False,
+            "error": "module_not_licensed",
+            "required_module": req_mod,
+            "edition": ent.get("edition", ""),
+            "upgrade_price_usd": ent.get("upgrade_price_usd", _editions.SUITE_PRICE_USD),
+        }), 403
+    return Response(
+        _editions.render_upgrade_gate_page(req_mod, ent, desk_base_url="http://127.0.0.1:8765"),
+        status=403,
+        mimetype="text/html",
+    )
 
 _run = {
     "proc": None,

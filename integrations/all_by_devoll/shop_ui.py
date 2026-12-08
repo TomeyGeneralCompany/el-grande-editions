@@ -375,47 +375,99 @@ def _has_custom_logo():
         return False
 
 
+def _active_edition_state():
+    try:
+        from pathlib import Path
+        import sqlite3
+        import license_guard
+        db_path = Path(os.getenv("ABD_DB", str(Path(__file__).resolve().parent / "data" / "tickets.sqlite3")))
+        if db_path.is_file():
+            con = sqlite3.connect(str(db_path))
+            con.row_factory = sqlite3.Row
+            try:
+                return license_guard.active_entitlements(con)
+            finally:
+                con.close()
+        return license_guard.active_entitlements(None)
+    except Exception:
+        return {
+            "edition": "suite",
+            "edition_name": "El Grande Complete Suite",
+            "modules": ["outreach", "dialer", "pos", "shop_desk", "bank_ledger"],
+            "is_suite": True,
+            "home_desk_path": "/#dashboard",
+            "upgrade_price_usd": 0,
+        }
+
+
 def page_shell(content):
-    html_top='''<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#000000"><title>El Grande</title>
-<style>'''+CSS+'''</style></head><body><div class="dashboard-layout">
-<aside class="sidebar">
-<a href="/#dashboard" class="sidebar-brand" aria-label="Tomey General Company LLC">
-'''+('<img src="/brand/custom-logo.png" alt="Business logo">' if _has_custom_logo() else '<img src="/brand/tomey.png" alt="Tomey General Company LLC logo">')+'''</a>
-<div class="sidebar-links">
-<a href="/#dashboard">⌂ &nbsp;Dashboard</a>
-<a href="/#jobs">⚒ &nbsp;Jobs</a>
-<a href="/#calendar">▦ &nbsp;Calendar</a>
-<a href="/pos">▦ &nbsp;Point of Sale</a>
-<a href="/inventory">Inventory</a>
-<a href="/purchases">Purchase orders</a>
-<a href="/work-orders">Work orders</a>
-<a href="/recurring">↻ &nbsp;Recurring Plans</a>
-<a href="/#jobs">♙ &nbsp;Customers</a>
-<a href="/#jobs">▤ &nbsp;Invoices</a>
-<a href="/bank">$ &nbsp;Money &amp; Banks</a>
-<a href="/bank#cash-count">▣ &nbsp;Safe Count</a>
-<a href="http://127.0.0.1:5050/prospects">◎ &nbsp;Prospects &amp; Outreach</a>
-<a href="http://127.0.0.1:5050/dialer">☎ &nbsp;Power Dialer</a>
-<a href="/reports/accountant">▥ &nbsp;Reports &amp; Tax Export</a>
-<a href="/setup">✦ &nbsp;Setup Wizard</a>
-<a href="/staff">♙ &nbsp;Staff &amp; Roles</a>
-<a href="/owner-vault">⚿ &nbsp;Owner Vault</a>
-<a href="/license">⚷ &nbsp;License</a>
-<a href="/settings">⚙ &nbsp;Settings</a>
-</div>
-<div class="sidebar-bottom"><strong>● System status</strong><div>El Grande v0.18.11</div>
-<a href="/health">View connection status</a></div>
-</aside>
-<div class="dashboard-workspace">
-<div class="dashboard-header">
-<div class="dashboard-title"><span class="separator"></span>
-<div><strong>EL GRANDE</strong><small>Operations, outreach, and local AI workspace</small></div></div>
-</div><hr class="dashboard-header-rule">
-<main class="dashboard-main">
-'''
-    return html_top+content+'</main></div></div></body></html>'
+    ent = _active_edition_state()
+    unlocked = set(ent.get("modules") or [])
+    is_suite = bool(ent.get("is_suite", True))
+    brand_href = "/#dashboard" if "shop_desk" in unlocked else str(ent.get("home_desk_path") or "/license")
+    edition_title = "EL GRANDE" if is_suite else str(ent.get("edition_name") or "El Grande").upper()
+    edition_sub = (
+        "Operations, outreach, and local AI workspace"
+        if is_suite
+        else f"Standalone Edition &middot; {len(unlocked)} of 5 Suite Apps Active"
+    )
+    nav_specs = [
+        ("shop_desk", "/#dashboard", "⌂ &nbsp;Dashboard"),
+        ("shop_desk", "/#jobs", "⚒ &nbsp;Jobs"),
+        ("shop_desk", "/#calendar", "▦ &nbsp;Calendar"),
+        ("pos", "/pos", "▦ &nbsp;Point of Sale"),
+        ("shop_desk", "/inventory", "Inventory"),
+        ("shop_desk", "/purchases", "Purchase orders"),
+        ("shop_desk", "/work-orders", "Work orders"),
+        ("shop_desk", "/recurring", "↻ &nbsp;Recurring Plans"),
+        ("shop_desk", "/#jobs", "♙ &nbsp;Customers"),
+        ("shop_desk", "/#jobs", "▤ &nbsp;Invoices"),
+        ("bank_ledger", "/bank", "$ &nbsp;Money &amp; Banks"),
+        ("bank_ledger", "/bank#cash-count", "▣ &nbsp;Safe Count"),
+        ("outreach", "http://127.0.0.1:5050/prospects", "◎ &nbsp;Prospects &amp; Outreach"),
+        ("dialer", "http://127.0.0.1:5050/dialer", "☎ &nbsp;Power Dialer"),
+        ("bank_ledger", "/reports/accountant", "▥ &nbsp;Reports &amp; Tax Export"),
+        (None, "/setup", "✦ &nbsp;Setup Wizard"),
+        (None, "/staff", "♙ &nbsp;Staff &amp; Roles"),
+        ("bank_ledger", "/owner-vault", "⚿ &nbsp;Owner Vault"),
+        (None, "/license", "⚷ &nbsp;License"),
+        (None, "/settings", "⚙ &nbsp;Settings"),
+    ]
+    nav_html = "\n".join(
+        f"<a href=\"{esc(href)}\">{label}</a>"
+        for mod, href, label in nav_specs
+        if mod is None or mod in unlocked
+    )
+    upgrade_html = (
+        ""
+        if is_suite
+        else ('<div style="margin-top:8px"><a href="/license" style="color:#00c4bf;font-weight:700">✦ Upgrade to Full Suite ($' + str(int(ent.get('upgrade_price_usd', 119))) + ')</a></div>')
+    )
+    logo_img = (
+        "<img src=\"/brand/custom-logo.png\" alt=\"Business logo\">"
+        if _has_custom_logo()
+        else "<img src=\"/brand/tomey.png\" alt=\"Tomey General Company LLC logo\">"
+    )
+    html_top = (
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
+        '<meta name="theme-color" content="#000000"><title>' + esc(ent.get('edition_name', 'El Grande')) + '</title>\n'
+        "<style>" + CSS + "</style></head><body><div class=\"dashboard-layout\">\n"
+        "<aside class=\"sidebar\">\n"
+        f"<a href=\"{esc(brand_href)}\" class=\"sidebar-brand\" aria-label=\"Tomey General Company LLC\">\n"
+        + logo_img + "</a>\n"
+        "<div class=\"sidebar-links\">\n" + nav_html + "\n</div>\n"
+        "<div class=\"sidebar-bottom\"><strong>● System status</strong><div>El Grande v0.18.11</div>\n"
+        "<a href=\"/health\">View connection status</a>" + upgrade_html + "</div>\n"
+        "</aside>\n"
+        "<div class=\"dashboard-workspace\">\n"
+        "<div class=\"dashboard-header\">\n"
+        "<div class=\"dashboard-title\"><span class=\"separator\"></span>\n"
+        f"<div><strong>{esc(edition_title)}</strong><small>{edition_sub}</small></div></div>\n"
+        "</div><hr class=\"dashboard-header-rule\">\n"
+        "<main class=\"dashboard-main\">\n"
+    )
+    return html_top+content+"</main></div></div></body></html>"
 
 
 def render(rows, catalog, con, amounts, calendar_month="", edit_appointment="", job_navigation=""):

@@ -51,6 +51,7 @@ import payment_gateways
 import auto_reorder
 import staff_auth
 import owner_vault
+import editions
 import license_guard
 
 # Load-bearing embedded scripture integrity anchor (1 of 7)
@@ -1055,6 +1056,42 @@ class Handler(BaseHTTPRequestHandler):
             return None
         self.response_text(license_guard.render_lockout_page(guard, incident_id=inc_id), 403)
         return guard
+    def _edition_gate_check(self, path, method="GET"):
+        """Enforce per-app edition entitlements server-side on every Desk GET and POST."""
+        req_mod = editions.required_module_for_desk_path(path)
+        if req_mod is None:
+            return None
+        if DB.exists():
+            with closing(db()) as con:
+                ent = license_guard.active_entitlements(con)
+        else:
+            ent = license_guard.active_entitlements(None)
+        if req_mod in (ent.get("modules") or []):
+            return None
+        if method == "GET" and path == "/":
+            if office_settings.needs_setup():
+                self.redirect("/setup")
+                return ent
+            target = ent.get("home_desk_path") or "/license"
+            if target != "/":
+                self.send_response(303)
+                self.send_header("Location", target)
+                self.end_headers()
+                return ent
+        if path.startswith("/pos/api/") or path.startswith("/api/"):
+            self._json_response(
+                {
+                    "ok": False,
+                    "error": "module_not_licensed",
+                    "required_module": req_mod,
+                    "edition": ent.get("edition", ""),
+                    "upgrade_price_usd": ent.get("upgrade_price_usd", editions.SUITE_PRICE_USD),
+                },
+                403,
+            )
+            return ent
+        self.response_text(editions.render_upgrade_gate_page(req_mod, ent), 403)
+        return ent
     def do_GET(self):
         path=urlsplit(self.path).path
         if self._license_guard_check(path, "GET") is not None:
@@ -1083,6 +1120,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.response_text("Custom logo not set",404,"text/plain")
             self.response_headers(200,"image/png")
             self.wfile.write(logo.read_bytes())
+            return
+        if self._edition_gate_check(path, "GET") is not None:
             return
         if path=="/":
             if office_settings.needs_setup():
@@ -1585,6 +1624,8 @@ class Handler(BaseHTTPRequestHandler):
             expected=f"http://{self.headers.get('Host')}"
             if origin!=expected:return self.response_text("Invalid origin",403,"text/plain")
         req_path=urlsplit(self.path).path
+        if self._edition_gate_check(req_path, "POST") is not None:
+            return
         size=int(self.headers.get("Content-Length","0") or 0)
         if req_path=="/brand/upload-logo":
             next_target=parse_qs(urlsplit(self.path).query).get("next",["/settings"])[0]

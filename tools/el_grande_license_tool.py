@@ -31,6 +31,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "integrations" / "all_by_devoll"))
+import editions  # noqa: E402
 import license_guard  # noqa: E402
 
 DEFAULT_SEED_FILE = Path.home() / ".el-grande-vendor" / "vendor_private.seed"
@@ -52,16 +53,40 @@ def cmd_init_keys(seed_path: Path, force: bool) -> int:
     return 0
 
 
-def cmd_mint(seed_path: Path, machine_id: str, customer: str, order_id: str) -> int:
+def cmd_list_editions() -> int:
+    print("El Grande Modular Product Line (One-Time Hardware-Bound Licenses):")
+    print("-" * 72)
+    for sku in editions.ALL_MODULES:
+        spec = editions.MODULE_SPECS[sku]
+        print(f"  {sku:12s}  ${spec.price_usd:<3d}  {spec.name}")
+        print(f"               Pitch: {spec.pitch}")
+    print("-" * 72)
+    s = editions.SUITE_SPEC
+    print(f"  {s.sku:12s}  ${s.price_usd:<3d}  {s.name} (saves ${editions.suite_savings_usd()} vs ${editions.combined_standalone_price_usd()} separately)")
+    print("               Custom combos also supported via --modules pos,bank_ledger")
+    return 0
+
+
+def cmd_mint(
+    seed_path: Path,
+    machine_id: str,
+    customer: str,
+    order_id: str,
+    edition: str = "suite",
+    modules_csv: str = "",
+) -> int:
     if not seed_path.is_file():
         print(f"ERROR: Private seed not found at {seed_path}. Run --init-keys first.", file=sys.stderr)
         return 1
     seed_hex = seed_path.read_text(encoding="utf-8").strip()
+    entitlements = editions.normalize_entitlements(modules_csv) if modules_csv.strip() else None
     key = license_guard.mint_license_key(
         seed_hex,
         target_machine_id=machine_id,
         licensee=customer,
         order_id=order_id,
+        edition=edition or "suite",
+        entitlements=entitlements,
     )
     print(key)
     return 0
@@ -88,14 +113,26 @@ def main() -> int:
     ap.add_argument("--machine-id", default="", help="Customer Machine ID (ELG-HW-XXXX-XXXX-XXXX-XXXX)")
     ap.add_argument("--customer", default="", help="Customer / business name")
     ap.add_argument("--order", default="", help="Order / receipt reference")
+    ap.add_argument(
+        "--edition",
+        default="suite",
+        help="Edition SKU to mint (outreach, dialer, pos, shop_desk, bank_ledger, suite)",
+    )
+    ap.add_argument(
+        "--modules",
+        default="",
+        help="Optional comma-separated module SKUs for custom bundles (e.g. pos,bank_ledger)",
+    )
+    ap.add_argument("--list-editions", action="store_true", help="List all standalone $39 SKUs and $119 Suite")
     ap.add_argument("--pubkey-hex", default="", help="Optional Ed25519 public key hex override for --verify")
     args = ap.parse_args()
+    if args.list_editions:
+        return cmd_list_editions()
     seed_path = Path(args.seed_file)
-
     if args.init_keys:
         return cmd_init_keys(seed_path, args.force)
     if args.mint:
-        return cmd_mint(seed_path, args.machine_id, args.customer, args.order)
+        return cmd_mint(seed_path, args.machine_id, args.customer, args.order, args.edition, args.modules)
     if args.verify:
         return cmd_verify(args.verify, args.machine_id, args.pubkey_hex)
     ap.print_help()

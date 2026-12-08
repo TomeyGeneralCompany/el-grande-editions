@@ -78,7 +78,7 @@ DEFAULT_VENDOR_PUBLIC_KEY_HEX = (
 
 # Commercial license & support contact details (customizable via env or before build)
 DEFAULT_PURCHASE_URL = "https://tomeygeneral.com/el-grande"
-DEFAULT_LICENSE_PRICE = "$99.99 one-time payment (no subscription)"
+DEFAULT_LICENSE_PRICE = "$39/app standalone or $119 Complete Suite (one-time, no subscription)"
 DEFAULT_SUPPORT_PHONE = "(231) 555-0199"
 DEFAULT_SUPPORT_EMAIL = "tomeygeneral@gmail.com"
 DEFAULT_INCIDENT_WEBHOOK_URL = ""  # Set to your HTTPS receiver (e.g. https://license.tomeygeneral.com/v1/license-incident)
@@ -451,9 +451,13 @@ def mint_license_key(
     target_machine_id: str,
     licensee: str,
     order_id: str = "",
+    edition: str = "suite",
+    entitlements: list[str] | tuple[str, ...] | None = None,
     covenant_digest: str | None = None,
 ) -> str:
-    """Create a hardware-locked one-time license key (used offline by the vendor CLI)."""
+    """Create a hardware-locked one-time license key with signed module entitlements."""
+    import editions as _editions
+
     seed = bytes.fromhex(str(private_seed_hex).strip())
     mid = str(target_machine_id or "").strip().upper()
     if not re.fullmatch(r"ELG-HW-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}", mid):
@@ -461,11 +465,15 @@ def mint_license_key(
     owner_name = str(licensee or "").strip()[:120]
     if not owner_name:
         raise ValueError("Licensee name is required")
+    modules = _editions.normalize_entitlements(entitlements if entitlements is not None else edition)
+    canon_edition = _editions.edition_sku_for_modules(modules)
     digest = covenant_digest or EXPECTED_COVENANT_SHA256
     payload = {
         "v": 1,
         "product": "el-grande",
         "type": "perpetual-single-machine",
+        "edition": canon_edition,
+        "entitlements": modules,
         "machine_id": mid,
         "licensee": owner_name,
         "order_id": str(order_id or "").strip()[:80],
@@ -558,7 +566,35 @@ def verify_license_key(
             "payload": payload,
         }
 
-    return {"ok": True, "code": "OK", "reason": "Valid hardware-bound license.", "payload": payload}
+    import editions as _editions
+
+    raw_ent = payload.get("entitlements")
+    if raw_ent is None:
+        # Legacy ELG1 keys without an explicit entitlements claim unlock the full suite.
+        resolved_modules = list(_editions.ALL_MODULES)
+        resolved_edition = "suite"
+    else:
+        try:
+            resolved_modules = _editions.normalize_entitlements(raw_ent)
+            resolved_edition = _editions.edition_sku_for_modules(resolved_modules)
+        except ValueError:
+            return {
+                "ok": False,
+                "code": "ERR-LICENSE-FORGED",
+                "reason": "License entitlements claim is malformed.",
+                "payload": payload,
+            }
+    payload = dict(payload)
+    payload["entitlements"] = resolved_modules
+    payload["edition"] = resolved_edition
+    return {
+        "ok": True,
+        "code": "OK",
+        "reason": "Valid hardware-bound license.",
+        "payload": payload,
+        "edition": resolved_edition,
+        "entitlements": resolved_modules,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -718,6 +754,75 @@ def check_runtime_guard(con=None) -> dict:
         "machine_id": live_mid,
         "license": {},
     }
+
+
+def active_entitlements(con=None) -> dict:
+    """Resolve active unlocked El Grande modules.
+
+    Security invariant:
+      - When a cryptographically verified hardware-bound license is installed,
+        entitlements come EXCLUSIVELY from the signed Ed25519 payload. Local
+        environment variables (such as EL_GRANDE_EDITION) can NEVER expand
+        access beyond the signed license key.
+      - When running unactivated in preview/dev mode (EL_GRANDE_REQUIRE_LICENSE=0),
+        EL_GRANDE_EDITION lets you preview any standalone $39 app or the $119
+        Complete Suite (defaults to "suite").
+    """
+    import editions as _editions
+
+    guard = check_runtime_guard(con)
+    if guard.get("code") == "OK":
+        lic = guard.get("license") or {}
+        modules = _editions.normalize_entitlements(lic.get("entitlements"))
+        source = "license"
+    elif not guard.get("allowed"):
+        modules = []
+        source = "locked"
+    else:
+        env_edition = os.getenv("EL_GRANDE_EDITION", "").strip()
+        if env_edition:
+            try:
+                modules = _editions.normalize_entitlements(env_edition)
+                source = "env_preview"
+            except ValueError:
+                modules = list(_editions.ALL_MODULES)
+                source = "default_suite"
+        else:
+            modules = list(_editions.ALL_MODULES)
+            source = "default_suite"
+
+    if modules:
+        sku = _editions.edition_sku_for_modules(modules)
+        label = _editions.edition_label_for_modules(modules)
+        home_url = _editions.home_url_for_modules(modules)
+        home_desk = _editions.home_desk_path_for_modules(modules)
+        upgrade_usd = _editions.upgrade_to_suite_price_usd(modules)
+        is_suite = len(modules) == len(_editions.ALL_MODULES)
+    else:
+        sku = "locked"
+        label = "El Grande (Activation Required)"
+        home_url = "http://127.0.0.1:8765/license"
+        home_desk = "/license"
+        upgrade_usd = _editions.SUITE_PRICE_USD
+        is_suite = False
+
+    return {
+        "edition": sku,
+        "edition_name": label,
+        "modules": modules,
+        "is_suite": is_suite,
+        "source": source,
+        "home_url": home_url,
+        "home_desk_path": home_desk,
+        "upgrade_price_usd": upgrade_usd,
+        "guard_code": guard.get("code", ""),
+        "allowed": bool(guard.get("allowed")),
+    }
+
+
+def is_module_unlocked(module_sku: str, con=None) -> bool:
+    info = active_entitlements(con)
+    return bool(info.get("allowed")) and module_sku in (info.get("modules") or [])
 
 
 # ---------------------------------------------------------------------------
@@ -1164,9 +1269,13 @@ def render_license_page(con, *, status: str = "", error: str = "") -> str:
     if error:
         notice += f'<div class="notice" style="margin-bottom:14px;border-left:4px solid #b91c1c"><strong>Error:</strong> {esc(error)}</div>'
 
+    import editions as _editions
+
+    ent = active_entitlements(con)
+    unlocked_set = set(ent.get("modules") or [])
     if guard["code"] == "OK":
         lic_summary = (
-            f"<p><strong>Status:</strong> Active &amp; Hardware-Locked (One-Time Perpetual License)</p>"
+            f"<p><strong>Status:</strong> Active &amp; Hardware-Locked ({esc(ent['edition_name'])})</p>"
             f"<p><strong>Licensed to:</strong> {esc(str(lic.get('licensee', '')))} "
             f"&middot; <strong>Order:</strong> {esc(str(lic.get('order_id', '') or 'N/A'))} "
             f"&middot; <strong>Issued:</strong> {esc(str(lic.get('issued_at', '')))}</p>"
@@ -1190,6 +1299,30 @@ def render_license_page(con, *, status: str = "", error: str = "") -> str:
         f'<p class="small muted">Source Integrity Seal: {"Verified (" + esc(cov_digest[:16]) + "...)" if cov_ok else "LOCKED — TAMPER DETECTED"}</p>'
         + lic_summary
         + '</section>'
+        + (
+            '<section class="panel"><h2>Unlocked Apps &amp; Suite Bundle</h2>'
+            f'<p class="small muted">Active edition: <strong>{esc(ent["edition_name"])}</strong> '
+            f'({len(unlocked_set)} of {len(_editions.ALL_MODULES)} apps unlocked'
+            + (
+                ' &mdash; Complete Suite active)'
+                if ent["is_suite"]
+                else f' &mdash; upgrade to Complete Suite for <strong>${ent["upgrade_price_usd"]}</strong> with full credit for apps you already own)'
+            )
+            + '</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px">'
+            + "".join(
+                f'<div style="border:1px solid {"#00c4bf" if sku in unlocked_set else "#334155"};border-radius:10px;padding:10px 12px">'
+                f'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">'
+                f'<strong>{esc(_editions.MODULE_SPECS[sku].short_name)}</strong>'
+                + (
+                    '<span style="color:#00c4bf;font-weight:700;font-size:12px">UNLOCKED</span>'
+                    if sku in unlocked_set
+                    else f'<span class="small muted">${_editions.MODULE_SPECS[sku].price_usd}</span>'
+                )
+                + f'</div><p class="small muted" style="margin:6px 0 0">{esc(_editions.MODULE_SPECS[sku].tagline)}</p></div>'
+                for sku in _editions.ALL_MODULES
+            )
+            + '</div></section>'
+        )
         + '<section class="panel"><h2>Activate or Update Hardware-Bound License Key</h2>'
         '<p class="small muted">Provide your Machine ID above when ordering or transferring hardware, then paste your signed one-time license key below.</p>'
         '<form method="post" action="/license/activate">'

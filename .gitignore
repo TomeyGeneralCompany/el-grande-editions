@@ -11,3 +11,5 @@ integrations/all_by_devoll/.env
 integrations/all_by_devoll/desk.env
 integrations/all_by_devoll/__pycache__/
 integrations/all_by_devoll/*.pyc
+
+dist-editions/
