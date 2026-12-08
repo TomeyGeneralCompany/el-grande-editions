@@ -36,11 +36,11 @@ import editions
 sku = sys.argv[1].strip().lower() or "suite"
 spec = editions.EDITIONS.get(sku, editions.EDITIONS["suite"])
 lines = [
-    f"# El Grande Edition Profile — {spec['name']}",
-    f"EL_GRANDE_EDITION={spec['sku']}",
+    f"# El Grande Edition Profile — {spec.name}",
+    f"EL_GRANDE_EDITION={spec.sku}",
     "EL_GRANDE_REQUIRE_LICENSE=1",
 ]
-for k, v in sorted(editions.default_env_for_edition(spec["modules"]).items()):
+for k, v in sorted(editions.default_env_for_edition(spec.modules).items()):
     lines.append(f"{k}={v}")
 Path(sys.argv[2]).write_text("\n".join(lines) + "\n", encoding="utf-8")
 PY
