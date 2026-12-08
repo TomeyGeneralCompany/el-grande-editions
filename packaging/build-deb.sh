@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 VERS="${1:-0.18.29}"
+EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-package"
 rm -rf "$PKG"
@@ -27,6 +28,24 @@ if [[ -f packaging/private/manistee-county-prospects.csv ]]; then
     install -D -m 0644 packaging/private/manistee-county-prospects.csv \
         "$PKG/opt/el-grande/outreach/data/manistee-county-prospects.csv"
 fi
+python3 - "$EDITION" "$PKG/opt/el-grande/edition.env" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("integrations/all_by_devoll").resolve()))
+import editions
+sku = sys.argv[1].strip().lower() or "suite"
+spec = editions.EDITIONS.get(sku, editions.EDITIONS["suite"])
+lines = [
+    f"# El Grande Edition Profile — {spec['name']}",
+    f"EL_GRANDE_EDITION={spec['sku']}",
+    "EL_GRANDE_REQUIRE_LICENSE=1",
+]
+for k, v in sorted(editions.default_env_for_edition(spec["modules"]).items()):
+    lines.append(f"{k}={v}")
+Path(sys.argv[2]).write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+chmod 644 "$PKG/opt/el-grande/edition.env"
+
 install -D -m 0644 LICENSE "$PKG/usr/share/doc/el-grande/copyright"
 cat >"$PKG/DEBIAN/control" <<EOF
 Package: el-grande

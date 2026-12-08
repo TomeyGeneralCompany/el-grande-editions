@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 VERS="${1:-0.18.29}"
+EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-chromeos-package"
 
@@ -37,10 +38,30 @@ else
     cp -a integrations/all_by_devoll/brand/tomey.png "$PKG/usr/share/icons/hicolor/256x256/apps/el-grande.png"
 fi
 
-cat >"$PKG/usr/local/bin/el-grande-chromeos" <<'BIN'
+python3 - "$EDITION" "$PKG/opt/el-grande-chromeos/edition.env" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("integrations/all_by_devoll").resolve()))
+import editions
+sku = sys.argv[1].strip().lower() or "suite"
+spec = editions.EDITIONS.get(sku, editions.EDITIONS["suite"])
+lines = [
+    f"# El Grande ChromeOS Edition Profile — {spec['name']}",
+    f"EL_GRANDE_EDITION={spec['sku']}",
+    "EL_GRANDE_REQUIRE_LICENSE=1",
+]
+for k, v in sorted(editions.default_env_for_edition(spec["modules"]).items()):
+    lines.append(f"{k}={v}")
+Path(sys.argv[2]).write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+chmod 644 "$PKG/opt/el-grande-chromeos/edition.env"
+
+cat >"$PKG/usr/local/bin/el-grande-chromeos" <<EOF
 #!/usr/bin/env bash
-exec python3 /opt/el-grande-chromeos/packaging/el_grande_desktop.py "$@"
-BIN
+export EL_GRANDE_REQUIRE_LICENSE=1
+export EL_GRANDE_EDITION="\${EL_GRANDE_EDITION:-${EDITION}}"
+exec python3 /opt/el-grande-chromeos/packaging/el_grande_desktop.py "\$@"
+EOF
 chmod 755 "$PKG/usr/local/bin/el-grande-chromeos"
 
 cat >"$PKG/usr/share/applications/el-grande-chromeos.desktop" <<'DESKTOP'

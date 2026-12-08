@@ -112,7 +112,10 @@ jobs:
           ls -lh artifacts/
       - name: Smoke-test ChromeOS desktop runner & Linux Zorin .deb
         run: |
-          python3 packaging/smoke_desktop.py python3 packaging/el_grande_desktop.py --no-browser
+          EL_GRANDE_REQUIRE_LICENSE=1 python3 packaging/smoke_desktop.py python3 packaging/el_grande_desktop.py --no-browser
+          dpkg-deb -x "artifacts/El-Grande-ChromeOS-v${APP_VERSION}.deb" build/cros-inspect
+          grep -q '^EL_GRANDE_REQUIRE_LICENSE=1$' build/cros-inspect/opt/el-grande-chromeos/edition.env
+          grep -q 'EL_GRANDE_REQUIRE_LICENSE=1' build/cros-inspect/usr/local/bin/el-grande-chromeos
           bash packaging/smoke-standalone.sh "artifacts/el-grande_${APP_VERSION}_all.deb"
       - uses: actions/upload-artifact@v4
         with:

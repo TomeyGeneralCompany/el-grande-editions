@@ -561,19 +561,19 @@ def _active_edition_state() -> dict:
         return license_guard.active_entitlements(None)
     except Exception:
         return {
-            "edition": "suite",
-            "edition_name": "El Grande Complete Suite",
-            "modules": ["outreach", "dialer", "pos", "shop_desk", "bank_ledger"],
-            "is_suite": True,
-            "home_url": "http://127.0.0.1:8765/#dashboard",
-            "upgrade_price_usd": 0,
+            "edition": "locked",
+            "edition_name": "El Grande (Activation Required)",
+            "modules": [],
+            "is_suite": False,
+            "home_url": "http://127.0.0.1:8765/license",
+            "upgrade_price_usd": 119,
         }
 
 
 def _sidebar_html(active: str) -> str:
     ent = _active_edition_state()
     unlocked = set(ent.get("modules") or [])
-    is_suite = bool(ent.get("is_suite", True))
+    is_suite = bool(ent.get("is_suite", False))
     sidebar_active = "dialer" if active == "dialer" else "prospects"
     links = [
         ("shop_desk", "dashboard", "http://127.0.0.1:8765/#dashboard", "⌂ &nbsp;Dashboard"),

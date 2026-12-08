@@ -1032,7 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(payload).encode("utf-8"))
     def _license_guard_check(self, path, method="GET"):
         """Enforce embedded scripture integrity and hardware-locked licensing on every request."""
-        if path in ("/brand/tomey.png", "/brand/devoll.png", "/brand/custom-logo.png"):
+        if path in ("/brand/tomey.png", "/brand/devoll.png", "/brand/custom-logo.png", "/ready", "/health"):
             return None
         inc_id = ""
         if DB.exists():

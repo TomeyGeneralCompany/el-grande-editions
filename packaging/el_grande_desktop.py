@@ -123,6 +123,26 @@ def _configure_environment(root: Path, cfg_dir: Path, data_dir: Path, outreach_d
     os.environ.setdefault("EL_GRANDE_OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
     os.environ.setdefault("EL_GRANDE_QWEN_MODEL", "qwen3:4b")
 
+    # Load packaged edition.env BEFORE user desk.env so commercial installs enforce
+    # EL_GRANDE_REQUIRE_LICENSE=1 and user desk.env cannot downgrade it.
+    edition_candidates = [root / "edition.env"]
+    if getattr(sys, "frozen", False):
+        exe_parent = Path(sys.executable).resolve().parent
+        edition_candidates.extend([exe_parent / "edition.env", exe_parent / "_internal" / "edition.env"])
+    packaged_license_lock = bool(getattr(sys, "frozen", False))
+    for ed_file in edition_candidates:
+        if ed_file.is_file():
+            for line in ed_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if "=" in line and not line.lstrip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    k, v = k.strip(), v.strip()
+                    if k == "EL_GRANDE_REQUIRE_LICENSE" and v.lower() in ("1", "true", "yes"):
+                        packaged_license_lock = True
+                    os.environ.setdefault(k, v)
+            break
+    if packaged_license_lock:
+        os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
+
     if env_path.is_file():
         try:
             from dotenv import load_dotenv
@@ -132,6 +152,8 @@ def _configure_environment(root: Path, cfg_dir: Path, data_dir: Path, outreach_d
                 if "=" in line and not line.lstrip().startswith("#"):
                     k, v = line.split("=", 1)
                     os.environ.setdefault(k.strip(), v.strip())
+    if packaged_license_lock:
+        os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
 
 
 def _maybe_start_ollama(log: logging.Logger) -> None:

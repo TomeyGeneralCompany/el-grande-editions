@@ -20,6 +20,14 @@ app="$work/package/opt/el-grande/integrations/all_by_devoll"
 test ! -e "$work/package/opt/el-grande/java"
 test "$(find "$work/package/usr/lib/systemd/user" -type f | wc -l)" -eq 5
 test -f "$work/package/usr/lib/systemd/user/el-grande-outreach.service"
+grep -q '^Environment=EL_GRANDE_REQUIRE_LICENSE=1$' "$work/package/usr/lib/systemd/user/el-grande-desk.service"
+grep -q '^Environment=EL_GRANDE_REQUIRE_LICENSE=1$' "$work/package/usr/lib/systemd/user/el-grande-outreach.service"
+grep -q '^EL_GRANDE_REQUIRE_LICENSE=1$' "$work/package/opt/el-grande/edition.env"
+if grep -q 'EL_GRANDE_REQUIRE_LICENSE=0' "$work/package/usr/lib/systemd/user/el-grande-desk.service"; then
+    echo "ERROR: EL_GRANDE_REQUIRE_LICENSE=0 found in packaged desk service" >&2
+    exit 1
+fi
+
 test -f "$work/package/usr/lib/systemd/user/el-grande-outreach-send.timer"
 test -f "$work/package/opt/el-grande/outreach/automatic_sender.py"
 test -f "$work/package/opt/el-grande/outreach/discover_manistee_businesses.py"

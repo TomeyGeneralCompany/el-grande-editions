@@ -282,5 +282,45 @@ class TestElGrandeEditions(unittest.TestCase):
             desk.DB = orig_db
 
 
+
+
+class FailClosedAndInstallerEnforcementTests(unittest.TestCase):
+    def test_outreach_theme_fails_closed_when_license_guard_errors(self):
+        root = Path(__file__).resolve().parents[2]
+        outreach_dir = str(root / "outreach")
+        if outreach_dir not in sys.path:
+            sys.path.insert(0, outreach_dir)
+        from unittest.mock import patch
+        from webui import theme
+
+        with patch.dict(sys.modules, {"license_guard": None}):
+            ent = theme._active_edition_state()
+            sidebar = theme._sidebar_html("prospects")
+        self.assertEqual(ent["edition"], "locked")
+        self.assertEqual(ent["modules"], [])
+        self.assertFalse(ent["is_suite"])
+        self.assertIn("/license", ent["home_url"])
+        self.assertNotIn("Point of Sale", sidebar)
+        self.assertNotIn("Bank Ledger", sidebar)
+        self.assertIn("Upgrade to Full Suite", sidebar)
+
+    def test_installers_enforce_require_license(self):
+        root = Path(__file__).resolve().parents[2]
+        desk_svc = (root / "packaging" / "el-grande-desk.service").read_text(encoding="utf-8")
+        outreach_svc = (root / "packaging" / "el-grande-outreach.service").read_text(encoding="utf-8")
+        build_deb = (root / "packaging" / "build-deb.sh").read_text(encoding="utf-8")
+        build_cros = (root / "packaging" / "build-chromeos-deb.sh").read_text(encoding="utf-8")
+        spec = (root / "packaging" / "el-grande.spec").read_text(encoding="utf-8")
+        iss = (root / "packaging" / "windows" / "el-grande.iss").read_text(encoding="utf-8")
+
+        self.assertIn("Environment=EL_GRANDE_REQUIRE_LICENSE=1", desk_svc)
+        self.assertNotIn("EL_GRANDE_REQUIRE_LICENSE=0", desk_svc)
+        self.assertIn("Environment=EL_GRANDE_REQUIRE_LICENSE=1", outreach_svc)
+        self.assertIn("EL_GRANDE_REQUIRE_LICENSE=1", build_deb)
+        self.assertIn("EL_GRANDE_REQUIRE_LICENSE=1", build_cros)
+        self.assertIn("EL_GRANDE_REQUIRE_LICENSE=1", spec)
+        self.assertIn("edition.env", iss)
+
+
 if __name__ == "__main__":
     unittest.main()

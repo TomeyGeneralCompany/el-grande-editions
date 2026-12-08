@@ -29,6 +29,8 @@ Name: "autostart"; Description: "Start El Grande automatically when Windows sign
 
 [Files]
 Source: "..\..\dist\ElGrande\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Commercial license lock profile (EL_GRANDE_REQUIRE_LICENSE=1) alongside ElGrande.exe
+Source: "..\..\build\edition.env"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"

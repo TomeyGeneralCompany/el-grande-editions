@@ -10,6 +10,10 @@ Environment=PYTHONPATH=/opt/el-grande/outreach:/opt/el-grande/integrations/all_b
 Environment=OUTLEAD_HOME=%h/.local/share/el-grande/outreach
 Environment=OUTLEAD_ENV_FILE=%h/.config/el-grande/desk.env
 Environment=OUTLEAD_SEED_CSV=/opt/el-grande/outreach/data/manistee-county-prospects.csv
+EnvironmentFile=-/opt/el-grande/edition.env
+EnvironmentFile=-%h/.config/el-grande/desk.env
+# Enforce hardware-bound one-time licensing in all packaged commercial installs.
+Environment=EL_GRANDE_REQUIRE_LICENSE=1
 ExecStartPre=/usr/bin/python3 /opt/el-grande/outreach/seed_initial_contacts.py
 ExecStart=/usr/bin/python3 /opt/el-grande/outreach/webui/app.py
 Restart=on-failure

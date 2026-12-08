@@ -67,7 +67,17 @@ def _enforce_license_and_edition():
     try:
         _editions, _lg, guard, ent = _load_desk_entitlements()
     except Exception:
-        return None
+        if path.startswith("/api/"):
+            return jsonify({"ok": False, "error": "ERR-LICENSE-GUARD", "reason": "License guard unavailable."}), 403
+        return Response(
+            "<!doctype html><html><body style='background:#000;color:#fff;font-family:sans-serif;padding:32px'>"
+            "<h1>El Grande &mdash; Activation Required</h1>"
+            "<p>License verification could not be completed. Open "
+            "<a href='http://127.0.0.1:8765/license' style='color:#00c4bf'>License &amp; Activation</a>.</p>"
+            "</body></html>",
+            status=403,
+            mimetype="text/html",
+        )
     if not guard.get("allowed"):
         if path.startswith("/api/"):
             return jsonify({"ok": False, "error": guard.get("code", "ERR-UNACTIVATED"), "reason": guard.get("reason", "")}), 403
@@ -200,6 +210,11 @@ def _launch(cmd: list[str], label: str, kind: str = "job"):
     _run["proc"] = proc
     threading.Thread(target=_pump_stdout, args=(proc,), daemon=True).start()
     return jsonify({"ok": True, "command": label})
+
+
+@app.route("/health")
+def health():
+    return jsonify({"ok": True, "service": "outreach"})
 
 
 @app.route("/el-grande-theme.css")

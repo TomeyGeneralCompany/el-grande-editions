@@ -11,6 +11,23 @@ ICON_DIR = ROOT / "build" / "icons"
 
 datas = []
 
+# Bake EL_GRANDE_REQUIRE_LICENSE=1 + edition profile into all PyInstaller desktop builds
+sys.path.insert(0, str(ROOT / "integrations" / "all_by_devoll"))
+import editions as _el_editions
+_build_sku = os.environ.get("EL_GRANDE_EDITION", "suite").strip().lower() or "suite"
+_build_spec = _el_editions.EDITIONS.get(_build_sku, _el_editions.EDITIONS["suite"])
+_edition_env_lines = [
+    f"# El Grande Packaged Edition Profile — {_build_spec['name']}",
+    f"EL_GRANDE_EDITION={_build_spec['sku']}",
+    "EL_GRANDE_REQUIRE_LICENSE=1",
+]
+for _ek, _ev in sorted(_el_editions.default_env_for_edition(_build_spec["modules"]).items()):
+    _edition_env_lines.append(f"{_ek}={_ev}")
+_edition_env_path = ROOT / "build" / "edition.env"
+_edition_env_path.parent.mkdir(parents=True, exist_ok=True)
+_edition_env_path.write_text("\n".join(_edition_env_lines) + "\n", encoding="utf-8")
+datas.append((str(_edition_env_path), "."))
+
 # Keep all Desk .py sources & brand PNGs on disk so covenant verification & templates work 100%
 abd_dir = ROOT / "integrations" / "all_by_devoll"
 for py in sorted(abd_dir.glob("*.py")):

@@ -108,6 +108,7 @@ def ensure_first_run_defaults():
         "EL_GRANDE_OLLAMA_INFERENCE_TIMEOUT_SECONDS": "600",
         "EL_GRANDE_OLLAMA_URL": "http://127.0.0.1:11434/api/chat",
         "EL_GRANDE_SETUP_COMPLETE": "1" if already_configured else "0",
+        "EL_GRANDE_REQUIRE_LICENSE": "1",
         "SMTP_HOST": default_for("SMTP_HOST", "smtp.gmail.com"),
         "SMTP_PORT": default_for("SMTP_PORT", "587"),
         "IMAP_HOST": default_for("IMAP_HOST", "imap.gmail.com"),

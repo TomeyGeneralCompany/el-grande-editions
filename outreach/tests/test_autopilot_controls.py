@@ -151,14 +151,15 @@ class AutopilotControlTests(unittest.TestCase):
         import tempfile
         import types
 
+        import office_settings as _office_settings
+
         with tempfile.TemporaryDirectory() as tmp:
             saved_path = Path(tmp) / "logo.png"
-            fake_mod = types.SimpleNamespace(
-                save_logo=lambda raw: (saved_path.write_bytes(raw), saved_path)[1],
-                remove_logo=lambda: saved_path.unlink(missing_ok=True),
-            )
             png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
-            with patch.dict(sys.modules, {"office_settings": fake_mod}):
+            with (
+                patch.object(_office_settings, "save_logo", side_effect=lambda raw: (saved_path.write_bytes(raw), saved_path)[1]),
+                patch.object(_office_settings, "remove_logo", side_effect=lambda: saved_path.unlink(missing_ok=True)),
+            ):
                 bad = self.client.post("/api/outreach/logo")
                 self.assertEqual(bad.status_code, 400)
 
