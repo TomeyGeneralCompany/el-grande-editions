@@ -254,12 +254,11 @@ def default_env_for_edition(sku_or_modules: str | Iterable[str]) -> dict[str, st
 
 
 def upgrade_to_suite_price_usd(modules: Iterable[str]) -> int:
-    """Credit previously purchased standalone $39 apps toward the $119 Full Suite."""
+    """Return the flat Full Suite price ($119) when not all 5 modules are unlocked, or 0 if already Full Suite."""
     canon = normalize_entitlements(modules)
     if len(canon) >= len(ALL_MODULES):
         return 0
-    paid_credit = len(canon) * STANDALONE_PRICE_USD
-    return max(0, SUITE_PRICE_USD - paid_credit)
+    return SUITE_PRICE_USD
 
 
 def combined_standalone_price_usd() -> int:
@@ -385,16 +384,10 @@ def render_upgrade_gate_page(
     license_url = (desk_base_url.rstrip("/") + "/license") if desk_base_url else "/license"
     purchase_url = os.getenv("EL_GRANDE_PURCHASE_URL", "https://tomeygeneral.com/el-grande").strip()
 
-    if upgrade_usd > 0:
-        suite_cta = (
-            f"Upgrade your existing install to the <strong>El Grande Complete Suite</strong> "
-            f"for <strong>${upgrade_usd}</strong> (full ${len(owned) * STANDALONE_PRICE_USD} credit "
-            f"applied toward the ${SUITE_PRICE_USD} suite — all 5 apps, zero reinstall)."
-        )
-    else:
-        suite_cta = (
-            f"Unlock all 5 apps forever with the <strong>El Grande Complete Suite (${SUITE_PRICE_USD})</strong>."
-        )
+    suite_cta = (
+        f"Unlock all 5 apps forever with the <strong>El Grande Complete Suite (${SUITE_PRICE_USD})</strong> "
+        f"&mdash; save ${suite_savings_usd()} vs. buying all 5 standalone apps separately, zero reinstall."
+    )
 
     cards = []
     for sku in ALL_MODULES:

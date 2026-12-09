@@ -15,7 +15,7 @@ This cloned repository implements the **single-codebase, multi-edition ("Microso
 
 - **1 app:** $39 &nbsp;|&nbsp; **2 apps:** $78 &nbsp;|&nbsp; **3 apps:** $117 &nbsp;|&nbsp; **All 5 separately:** $195
 - **Complete Suite ($119):** Anyone who wants 3 apps ($117) pays **$2 more** and gets all 5 forever (saving **$76**).
-- **Upgrade credit:** Existing $39 buyers get full credit toward the $119 suite (1 app owned → **$80** to upgrade; 2 apps owned → **$41**). They paste a new key on `/license` and the extra apps unlock immediately on their existing local SQLite database.
+- **Flat suite pricing:** Each standalone app is **$39** and the Complete Suite is **$119** flat (no partial upgrade credit). Buyers who later purchase additional standalone apps or the Complete Suite simply paste their new key on `/license` to unlock those modules immediately on their existing local SQLite database.
 
 ---
 

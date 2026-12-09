@@ -391,19 +391,19 @@ def _active_edition_state():
         return license_guard.active_entitlements(None)
     except Exception:
         return {
-            "edition": "suite",
-            "edition_name": "El Grande Complete Suite",
-            "modules": ["outreach", "dialer", "pos", "shop_desk", "bank_ledger"],
-            "is_suite": True,
-            "home_desk_path": "/#dashboard",
-            "upgrade_price_usd": 0,
+            "edition": "locked",
+            "edition_name": "El Grande (Activation Required)",
+            "modules": [],
+            "is_suite": False,
+            "home_desk_path": "/license",
+            "upgrade_price_usd": 119,
         }
 
 
 def page_shell(content):
     ent = _active_edition_state()
     unlocked = set(ent.get("modules") or [])
-    is_suite = bool(ent.get("is_suite", True))
+    is_suite = bool(ent.get("is_suite", False))
     brand_href = "/#dashboard" if "shop_desk" in unlocked else str(ent.get("home_desk_path") or "/license")
     edition_title = "EL GRANDE" if is_suite else str(ent.get("edition_name") or "El Grande").upper()
     edition_sub = (

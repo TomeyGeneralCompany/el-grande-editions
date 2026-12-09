@@ -1729,7 +1729,7 @@ def render_license_page(con, *, status: str = "", error: str = "") -> str:
             + (
                 ' &mdash; Complete Suite active)'
                 if ent["is_suite"]
-                else f' &mdash; upgrade to Complete Suite for <strong>${ent["upgrade_price_usd"]}</strong> with full credit for apps you already own)'
+                else f' &mdash; unlock all 5 apps with the Complete Suite (<strong>${_editions.SUITE_PRICE_USD}</strong>)'
             )
             + '</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px">'
             + "".join(
