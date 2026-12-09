@@ -260,7 +260,7 @@ class TestElGrandeEditions(unittest.TestCase):
             st_bank, body_bank, _ = get("/bank")
             self.assertEqual(st_bank, 403)
             self.assertIn("MODULE NOT INCLUDED IN CURRENT EDITION", body_bank)
-            self.assertIn("$80", body_bank)
+            self.assertIn("$119", body_bank)
 
             st_wo, _, _ = get("/work-orders")
             self.assertEqual(st_wo, 403)
