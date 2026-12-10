@@ -144,7 +144,7 @@ def report_text(ticket,record,settlement,*,scope="full",tamper_alerts=None):
     def h(label,value):return f"{label}: {value}"
     split=trade_config.revenue_split()
     trade=trade_config.current_trade()
-    biz=(os.getenv("OUTREACH_BUSINESS_NAME","").strip() or "All by Devoll")
+    biz=(os.getenv("OUTREACH_BUSINESS_NAME","").strip() or "WALT")
     item_lbl="Vehicle/equipment" if trade["preset"]=="auto_repair" else trade["item_label"]
     expenses=sum(Decimal(str(record[k])) for k in ("actual_labor_cost","actual_parts_cost","actual_other_cost"))
     lines=[]
@@ -200,7 +200,7 @@ def report_text(ticket,record,settlement,*,scope="full",tamper_alerts=None):
 def _owner_sms_summary(ticket, record, settlement, *, tamper_alerts=None):
     import trade_config
     split = trade_config.revenue_split()
-    biz = (os.getenv("OUTREACH_BUSINESS_NAME", "").strip() or "All by Devoll")
+    biz = (os.getenv("OUTREACH_BUSINESS_NAME", "").strip() or "WALT")
     prefix = "[TAMPER ALERT] " if tamper_alerts else ""
     inv = f"${Decimal(str(record['actual_invoice'])):,.2f}"
     if split["enabled"]:
@@ -287,7 +287,8 @@ def process_pending(database,math_fn,send_fn=send_report,limit=10,sms_fn=None):
                 con.execute("UPDATE owner_reports SET state='failed',last_error='Missing finalized job' WHERE ticket_id=?",(ident,))
             continue
         settlement=math_fn(ticket)
-        subject=f"All by Devoll completed job ABD-{ident:06d}"
+        biz_subj=(os.getenv("OUTREACH_BUSINESS_NAME","").strip() or "WALT")
+        subject=f"{biz_subj} completed job ABD-{ident:06d}"
         if tamper_alerts:
             subject="[TAMPER ALERT] " + subject
         delivered_targets=[]
@@ -348,7 +349,7 @@ def send_owner_digest_if_due(con, *, today_date=None, settings=None, email_fn=No
 
     sent_keys = []
     split = trade_config.revenue_split()
-    biz = (os.getenv("OUTREACH_BUSINESS_NAME", "").strip() or "All by Devoll")
+    biz = (os.getenv("OUTREACH_BUSINESS_NAME", "").strip() or "WALT")
     send_email = email_fn or send_report
 
     for kind, digest_key, since_iso in due_digests:

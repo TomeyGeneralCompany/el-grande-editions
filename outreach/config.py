@@ -252,11 +252,23 @@ SEQUENCE = {
     "dry_run": False,
 }
 
+def _default_chamber_enabled() -> bool:
+    """Enable Manistee Chamber scraper only when explicitly opted in or using the Manistee fixture."""
+    explicit = os.environ.get("OUTREACH_CHAMBER_ENABLED", "").strip()
+    if explicit:
+        return explicit != "0"
+    loc = os.environ.get("OUTREACH_LOCATION", "").strip().lower()
+    biz = os.environ.get("OUTREACH_BUSINESS_NAME", "").strip().lower()
+    if loc:
+        return "manistee" in loc
+    return biz in ("", "all by devoll")
+
+
 DISCOVERY = {
     "enabled": os.environ.get("OUTREACH_DISCOVERY_ENABLED", "1").strip() != "0",
     "interval_hours": _env_int("OUTREACH_DISCOVERY_INTERVAL_HOURS", 24, minimum=1, maximum=168),
     "empty_cooldown_hours": _env_int("OUTREACH_DISCOVERY_EMPTY_COOLDOWN_HOURS", 2, minimum=1, maximum=48),
-    "chamber_enabled": os.environ.get("OUTREACH_CHAMBER_ENABLED", "1").strip() != "0",
+    "chamber_enabled": _default_chamber_enabled(),
     "chamber_batch_limit": _env_int("OUTREACH_CHAMBER_BATCH_LIMIT", 100, minimum=10, maximum=500),
     "google_queries_per_cycle": _env_int("OUTREACH_GOOGLE_QUERIES_PER_CYCLE", 2, minimum=1, maximum=10),
     "google_limit_per_query": _env_int("OUTREACH_GOOGLE_LIMIT_PER_QUERY", 30, minimum=5, maximum=100),
@@ -349,6 +361,7 @@ def reload_runtime_settings() -> None:
     SEQUENCE["daily_send_cap"] = _env_int("OUTREACH_DAILY_SEND_CAP", 20, minimum=1, maximum=500)
     SEQUENCE["autodraft_batch"] = _env_int("OUTREACH_AUTODRAFT_BATCH", 3, minimum=1, maximum=50)
     DISCOVERY["enabled"] = os.environ.get("OUTREACH_DISCOVERY_ENABLED", "1").strip() != "0"
+    DISCOVERY["chamber_enabled"] = _default_chamber_enabled()
     TEST_SEND_ADDRESS = (
         os.environ.get("TEST_SEND_ADDRESS") or SMTP["email"] or ""
     ).strip()

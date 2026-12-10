@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "0.18.33"
+  APP_VERSION: "0.18.34"
 
 jobs:
   build-windows:
@@ -139,19 +139,19 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           ls -lh
-      - name: Publish unified GitHub Release v0.18.33
+      - name: Publish unified GitHub Release v0.18.34
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.18.33
-          name: WALT v0.18.33 (Windows, macOS, ChromeOS & Linux)
+          tag_name: v0.18.34
+          name: WALT v0.18.34 (Windows, macOS, ChromeOS & Linux)
           body: |
-            Full self-contained **WALT (Workflows, Accounting, Ledger & Ticketing) v0.18.33** installers by **Tomey General Company LLC** — zero runtime GitHub dependency once installed.
+            Full self-contained **WALT (Workflows, Accounting, Ledger & Ticketing) v0.18.34** installers by **Tomey General Company LLC** — zero runtime GitHub dependency once installed.
 
             ### Downloads
-            - **Windows 10/11 (One-Click Installer):** `WALT-Windows-v0.18.33-Setup.exe` *(or `WALT-Windows-v0.18.33-Portable.zip` for USB/portable)*
-            - **macOS (Apple Silicon / Mac):** `WALT-macOS-v0.18.33.dmg` *(open DMG → drag **WALT** to Applications)*
-            - **ChromeOS (Intel & ARM Chromebooks):** `WALT-ChromeOS-v0.18.33.deb` *(enable Linux in ChromeOS Settings → double-click `.deb` in Files → "Install with Linux")*
-            - **Linux / Zorin OS / Ubuntu / Debian:** `el-grande_0.18.33_all.deb`
+            - **Windows 10/11 (One-Click Installer):** `WALT-Windows-v0.18.34-Setup.exe` *(or `WALT-Windows-v0.18.34-Portable.zip` for USB/portable)*
+            - **macOS (Apple Silicon / Mac):** `WALT-macOS-v0.18.34.dmg` *(open DMG → drag **WALT** to Applications)*
+            - **ChromeOS (Intel & ARM Chromebooks):** `WALT-ChromeOS-v0.18.34.deb` *(enable Linux in ChromeOS Settings → double-click `.deb` in Files → "Install with Linux")*
+            - **Linux / Zorin OS / Ubuntu / Debian:** `el-grande_0.18.34_all.deb`
             - **Android Phone APK:** See [el-grande-android releases](https://github.com/TomeyGeneralCompany/el-grande-editions/releases)
 
             *(For local Qwen3 AI on Windows/macOS/ChromeOS/Linux, install [Ollama](https://ollama.com) once and run `ollama pull qwen3:4b`.)*

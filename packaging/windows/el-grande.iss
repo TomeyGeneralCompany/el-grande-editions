@@ -11,7 +11,7 @@
   #define EditionRunKey "ElGrande"
 #endif
 #ifndef MyAppVersion
-  #define MyAppVersion "0.18.33"
+  #define MyAppVersion "0.18.34"
 #endif
 #define MyAppName EditionLabel
 #define MyAppId "{{" + EditionGuid + "}"

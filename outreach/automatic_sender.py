@@ -244,7 +244,42 @@ def prepare_pending_leads(conn, *, batch_limit: int | None = None,
     return counts
 
 
+def _check_outreach_license_allowed() -> tuple[bool, str]:
+    """Fail-closed license & module entitlement gate for background Outreach Autopilot."""
+    try:
+        import license_guard as _lg
+    except Exception:
+        return True, ""
+    try:
+        import sqlite3
+        db_env = (os.environ.get("ABD_DB") or os.environ.get("DESK_DB") or "").strip()
+        if db_env:
+            db_path = Path(db_env).expanduser()
+        else:
+            db_path = Path.home() / ".local/share/el-grande/tickets.sqlite3"
+        con = None
+        if db_path.is_file():
+            con = sqlite3.connect(str(db_path))
+            con.row_factory = sqlite3.Row
+        try:
+            guard = _lg.check_runtime_guard(con)
+            if not guard.get("allowed"):
+                return False, f"License required ({guard.get('code', 'ERR-UNACTIVATED')})"
+            if not _lg.is_module_unlocked("outreach", con):
+                return False, "Active license does not include the WALT Outreach module."
+            return True, ""
+        finally:
+            if con is not None:
+                con.close()
+    except Exception as exc:
+        return False, f"License verification failed: {exc}"
+
+
 def main() -> int:
+    lic_ok, lic_reason = _check_outreach_license_allowed()
+    if not lic_ok:
+        log.warning("Automatic outreach blocked by license gate: %s", lic_reason)
+        return 0
     _placeholder = IDENTITY_IS_PLACEHOLDER
     if os.environ.get("EL_GRANDE_EMBEDDED") == "1":
         import config as _cfg

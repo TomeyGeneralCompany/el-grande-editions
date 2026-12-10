@@ -89,19 +89,34 @@ def _android_invoice_adapter(home):
         if not target.exists():
             description = (completed["work_performed"] if completed is not None else
                            ticket["notes"] or "Service as recorded on the job ticket")
+            biz_name = "WALT"
+            biz_sub = ""
+            try:
+                import office_settings
+                saved_cfg = office_settings.existing()
+                raw_biz = str(saved_cfg.get("OUTREACH_BUSINESS_NAME") or os.environ.get("OUTREACH_BUSINESS_NAME") or "").strip()
+                if raw_biz:
+                    biz_name = raw_biz
+                parts = [
+                    str(saved_cfg.get("OUTREACH_TITLE") or "").strip(),
+                    str(saved_cfg.get("OUTREACH_LOCATION") or "").strip(),
+                ]
+                biz_sub = "  |  ".join(p for p in parts if p)
+            except Exception:
+                pass
             jclass("com.tomeygeneral.elgrande.AndroidPdf").render(
                 str(target), int(ticket["id"]), str(ticket["customer"] or "Customer"),
                 str(ticket["phone"] or ""), str(ticket["location"] or ""),
                 str(ticket["machine"] or ""), str(ticket["service"] or "Repair service"),
                 str(ticket["problem"] or ""), str(description or ""), format(total, ".2f"),
-                str(ticket["finalized_at"]))
+                str(ticket["finalized_at"]), biz_name, biz_sub)
         return target
     module.ROOT = directory
     module.create = create
     sys.modules["invoice_pdf"] = module
 
 
-def start(home, token, edition="suite"):
+def start(home, token, edition="suite", android_id=""):
     global _server_started
     if _server_started:
         return "running"
@@ -119,18 +134,23 @@ def start(home, token, edition="suite"):
     os.environ["OUTLEAD_ENV_FILE"] = str(env_file)
     os.environ["OUTREACH_WEBUI_DIR"] = str(outreach_home / "webui")
     clean_edition = str(edition or "suite").strip().lower() or "suite"
+    clean_android_id = str(android_id or "").strip()
     os.environ["EL_GRANDE_EMBEDDED"] = "1"
     os.environ["EL_GRANDE_EDITION"] = clean_edition
     os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
+    if clean_android_id:
+        os.environ["EL_GRANDE_ANDROID_ID"] = clean_android_id
     os.environ["PORT"] = "5050"
 
     ca_bundle = Path(home) / "ollama" / "cacerts.pem"
     os.environ["EL_GRANDE_CA_BUNDLE"] = str(ca_bundle)
     _configure_android_ca_bundle(ca_bundle)
     _load_saved_desk_env(env_file)
-    # Commercial APK invariant: saved desk.env can never disable licensing or spoof edition
+    # Commercial APK invariant: saved desk.env can never disable licensing, spoof edition, or override device ID
     os.environ["EL_GRANDE_EDITION"] = clean_edition
     os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
+    if clean_android_id:
+        os.environ["EL_GRANDE_ANDROID_ID"] = clean_android_id
 
     # Restore the local Qwen controller on Android. The Android activity starts
     # El Grande's bundled Ollama foreground service; El Grande owns the

@@ -36,7 +36,7 @@ button,.button{background:#176961;color:white;border:0;border-radius:8px;padding
 form{margin:10px 0}.forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #e4ece9;vertical-align:top}
 .wrap{overflow:auto}.notice{padding:12px;border-radius:8px;background:#e5f1ed}
-</style></head><body><header>ALL BY DEVOLL — MONEY</header><main>
+</style></head><body><header>WALT — MONEY &amp; BANK LEDGER</header><main>
 <a href="/">← Jobs</a> · <a href="/settings">Settings</a>
 <h1>Money in &amp; out</h1>
 <p><a href="/bank/export.csv">Download full money ledger (CSV)</a></p>

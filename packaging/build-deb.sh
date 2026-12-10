@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-VERS="${1:-0.18.33}"
+VERS="${1:-0.18.34}"
 EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-package-${EDITION}"
@@ -16,6 +16,10 @@ case "$EDITION" in
     bank_ledger) OUT_NAME="WALT-Bank-Ledger-Linux-v${VERS}_all.deb"; APP_LABEL="WALT Bank Ledger"; PKG_NAME="walt-bank-ledger" ;;
     suite|*)     EDITION="suite"; OUT_NAME="el-grande_${VERS}_all.deb"; APP_LABEL="WALT"; PKG_NAME="el-grande" ;;
 esac
+
+ALL_EDITION_PKGS="el-grande walt-outreach walt-dialer walt-pos walt-shop-desk walt-bank-ledger"
+OTHER_PKGS="$(printf '%s
+' $ALL_EDITION_PKGS | grep -vx "$PKG_NAME" | paste -sd ',' - | sed 's/,/, /g')"
 
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/opt/el-grande/integrations/all_by_devoll" \
@@ -72,6 +76,8 @@ Version: ${VERS}
 Section: office
 Priority: optional
 Architecture: all
+Conflicts: ${OTHER_PKGS}
+Replaces: ${OTHER_PKGS}
 Maintainer: Tomey General Company <noreply@github.com>
 Depends: python3 (>= 3.10), python3-tk, python3-reportlab, python3-flask, python3-httpx, python3-dnspython, python3-dotenv
 Description: ${APP_LABEL} local operations and outreach (${EDITION})

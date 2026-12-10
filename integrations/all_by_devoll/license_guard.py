@@ -74,16 +74,16 @@ EXPECTED_COVENANT_SHA256 = (
 # public key from `python3 tools/el_grande_license_tool.py --init-keys` before
 # shipping commercial releases. Never place a private key in this file.
 DEFAULT_VENDOR_PUBLIC_KEY_HEX = (
-    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    "b935f54d6397ca34bdf74cf88a274281e7d86e83713af73ce0b3f5e998340474"
 )
 
 # Commercial license & support contact details (customizable via env or before build)
-DEFAULT_PURCHASE_URL = "https://tomeygeneral.com/el-grande"
+DEFAULT_PURCHASE_URL = "https://tomeygeneral.gumroad.com"
 DEFAULT_LICENSE_PRICE = "$39/app standalone or $119 Complete Suite (one-time, no subscription)"
-DEFAULT_SUPPORT_PHONE = "(231) 555-0199"
+DEFAULT_SUPPORT_PHONE = ""
 DEFAULT_SUPPORT_EMAIL = "tomeygeneral@gmail.com"
 DEFAULT_INCIDENT_WEBHOOK_URL = ""  # Set to your HTTPS receiver (e.g. https://license.tomeygeneral.com/v1/license-incident)
-APP_VERSION = "0.18.15"
+APP_VERSION = "0.18.34"
 
 LICENSE_FILE_DEFAULT = Path.home() / ".config" / "el-grande" / "license.key"
 
@@ -98,7 +98,7 @@ GUMROAD_PRODUCT_IDS: dict[str, str] = {
     "pos": "",           # 3. Offline POS & Checkout ($39)
     "shop_desk": "",     # 4. Trades Shop Desk & Auto-Reminders ($39)
     "bank_ledger": "",   # 5. Local Bank Ledger & Tax Export ($39)
-    "suite": "",         # 6. El Grande Complete Suite ($119)
+    "suite": "",         # 6. WALT Complete Suite ($119)
 }
 
 DDL = """
@@ -392,9 +392,76 @@ def _root_fs_uuid() -> str:
     return ""
 
 
+def _windows_machine_guid() -> str:
+    """Return stable Windows MachineGuid from registry (unaffected by Wi-Fi/VPN/dock)."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import winreg
+        for view in (winreg.KEY_WOW64_64KEY, 0):
+            try:
+                with winreg.OpenKey(
+                    winreg.HKEY_LOCAL_MACHINE,
+                    r"SOFTWARE\Microsoft\Cryptography",
+                    0,
+                    winreg.KEY_READ | view,
+                ) as key:
+                    val, _ = winreg.QueryValueEx(key, "MachineGuid")
+                    s = str(val or "").strip()
+                    if s:
+                        return s.lower()
+            except OSError:
+                continue
+    except Exception:
+        pass
+    return ""
+
+
+def _macos_platform_uuid() -> str:
+    """Return stable macOS IOPlatformUUID from IORegistry (unaffected by Wi-Fi/dock/VPN)."""
+    if sys.platform != "darwin":
+        return ""
+    try:
+        import subprocess
+        out = subprocess.check_output(
+            ["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            text=True,
+        )
+        m = re.search(r'"IOPlatformUUID"\s*=\s*"([^"]+)"', out)
+        if m:
+            return m.group(1).strip().lower()
+    except Exception:
+        pass
+    return ""
+
+
 def _collect_hardware_signals() -> dict[str, str]:
-    """Gather deterministic local hardware/OS identifiers for this physical machine."""
+    """Gather deterministic local hardware/OS identifiers for this physical machine.
+
+    Uses stable OS-native anchors on Windows, macOS, Android, and Linux/ChromeOS so
+    switching Wi-Fi, plugging in a USB dock, toggling a VPN, or running offline never
+    changes the Machine ID. Falls back to non-random MAC only if no stable OS anchor exists.
+    """
     signals: dict[str, str] = {}
+
+    # 1. Android: app-scoped Settings.Secure.ANDROID_ID passed by MainActivity
+    android_id = os.getenv("EL_GRANDE_ANDROID_ID", "").strip()
+    if android_id:
+        signals["android_id"] = android_id.lower()
+
+    # 2. Windows: HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid
+    win_guid = _windows_machine_guid()
+    if win_guid:
+        signals["win_machine_guid"] = win_guid
+
+    # 3. macOS: IOPlatformUUID
+    mac_uuid = _macos_platform_uuid()
+    if mac_uuid:
+        signals["macos_platform_uuid"] = mac_uuid
+
+    # 4. Linux / ChromeOS Crostini: /etc/machine-id, DMI, root filesystem UUID
     mid = _read_first_line("/etc/machine-id") or _read_first_line("/var/lib/dbus/machine-id")
     if mid:
         signals["machine_id"] = mid.lower()
@@ -407,12 +474,24 @@ def _collect_hardware_signals() -> dict[str, str]:
     fs_uuid = _root_fs_uuid()
     if fs_uuid:
         signals["root_fs_uuid"] = fs_uuid.lower()
-    mac_int = uuid.getnode()
-    # Ignore randomly generated local MAC (multicast bit set)
-    if mac_int and ((mac_int >> 40) & 1) == 0:
-        signals["mac"] = f"{mac_int:012x}"
+
+    # Only fall back to MAC if no stable OS/hardware anchor was found above.
+    stable_keys = (
+        "android_id",
+        "win_machine_guid",
+        "macos_platform_uuid",
+        "machine_id",
+        "product_uuid",
+        "board_serial",
+        "root_fs_uuid",
+    )
+    if not any(k in signals for k in stable_keys):
+        mac_int = uuid.getnode()
+        if mac_int and ((mac_int >> 40) & 1) == 0:
+            signals["mac"] = f"{mac_int:012x}"
+
     signals["arch"] = platform.machine().lower()
-    if not any(k in signals for k in ("machine_id", "product_uuid", "board_serial", "root_fs_uuid", "mac")):
+    if not any(k in signals for k in (*stable_keys, "mac")):
         signals["node"] = platform.node().lower()
     return signals
 
@@ -1376,7 +1455,7 @@ def _send_incident_email_fallback(payload: dict) -> tuple[bool, str]:
         return False, "no_support_email"
     try:
         import job_reports
-        subject = f"[El Grande {payload['event']}] {payload['incident_id']} ({payload['lockout_code']})"
+        subject = f"[WALT {payload['event']}] {payload['incident_id']} ({payload['lockout_code']})"
         body = json.dumps(payload, indent=2, sort_keys=True)
         job_reports.send_report(support_to, subject, body)
         return True, "email_sent"
@@ -1653,14 +1732,13 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
         "</ul></div>"
         "<div class='grid'>"
         "<div class='box'><h2>Purchase an Official License</h2>"
-        f"<p style='font-size:14px;color:#cbd5e1'>Own El Grande outright with a <strong>{esc(DEFAULT_LICENSE_PRICE)}</strong> — no recurring subscriptions.</p>"
+        f"<p style='font-size:14px;color:#cbd5e1'>Own WALT outright with a <strong>{esc(DEFAULT_LICENSE_PRICE)}</strong> — no recurring subscriptions.</p>"
         f"<p style='font-size:13px;color:#94a3b8;word-break:break-all'>{esc(purchase_url)}</p>"
         f"<a class='cta' href='{esc(purchase_url)}' target='_blank' rel='noopener noreferrer'>Purchase Official License</a></div>"
         "<div class='box'><h2>Not a Pirated Copy? Appeal / Hardware Transfer</h2>"
-        "<p style='font-size:14px;color:#cbd5e1'>If you hit a bug, purchased El Grande legitimately, or upgraded your computer hardware, call us or submit an appeal below and we will review your case individually:</p>"
-        f"<p style='font-size:15px'><strong>Phone:</strong> {esc(phone)}<br>"
-        f"<strong>Email:</strong> {esc(email)}</p>"
-        f"<p style='font-size:13px;color:#94a3b8'>Reference Incident ID <code>{esc(inc_id)}</code>, Lockout Code <code>{esc(code)}</code>, and your Machine ID.</p></div>"
+        "<p style='font-size:14px;color:#cbd5e1'>If you hit a bug, purchased WALT legitimately, or upgraded your computer hardware, email us or submit an appeal below and we will review your case individually:</p>"
+        + (f"<p style='font-size:15px'><strong>Phone:</strong> {esc(phone)}<br><strong>Email:</strong> {esc(email)}</p>" if phone else f"<p style='font-size:15px'><strong>Email:</strong> {esc(email)}</p>")
+        + f"<p style='font-size:13px;color:#94a3b8'>Reference Incident ID <code>{esc(inc_id)}</code>, Lockout Code <code>{esc(code)}</code>, and your Machine ID.</p></div>"
         "</div>"
         + '<div class="box"><h2>Submit an Appeal / Request Review Online</h2>'
         + '<p style="font-size:14px;color:#cbd5e1">Send your Machine ID and Incident ID directly to our support team for individual case review or a fresh copy:</p>'
@@ -1708,13 +1786,13 @@ def render_license_page(con, *, status: str = "", error: str = "") -> str:
             f"<p><strong>Status:</strong> {esc(guard['code'])} — {esc(guard['reason'])}</p>"
             f"<p class='small muted'>Purchase a one-time license ({esc(DEFAULT_LICENSE_PRICE)}) at "
             f"<a href='{esc(_purchase_url())}' target='_blank' rel='noopener noreferrer'>{esc(_purchase_url())}</a>, "
-            f"or call <strong>{esc(_support_phone())}</strong> for support.</p>"
+            + (f"or call <strong>{esc(_support_phone())}</strong> for support.</p>" if _support_phone() else f"or email <strong>{esc(_support_email())}</strong> for support.</p>")
         )
 
     body = (
         '<div class="intro"><div><p class="eyebrow">HARDWARE-LOCKED LICENSE &amp; INTEGRITY</p>'
         '<h1>Software License &amp; Machine Binding</h1>'
-        '<p class="muted">El Grande uses one-time perpetual licensing cryptographically bound to this physical computer and verified by embedded source-integrity anchors.</p>'
+        '<p class="muted">WALT uses one-time perpetual licensing cryptographically bound to this physical computer and verified by embedded source-integrity anchors.</p>'
         '</div></div>'
         + notice
         + '<section class="panel"><h2>This Computer\'s Hardware Fingerprint</h2>'

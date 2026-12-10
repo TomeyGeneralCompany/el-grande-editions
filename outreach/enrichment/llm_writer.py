@@ -205,11 +205,20 @@ def _template_section(section: str, lead: dict, service: dict | None = None) -> 
             # Clean up dangling commas if title was left blank (e.g. "This is Alex, , with Acme.")
             rendered = re.sub(r",\s*,", ",", rendered)
             return _clean(rendered)
-        fallback_sender = sender or "Matthew DeVall"
-        fallback_title = title or "Operator"
-        return (f"This is {fallback_sender}, {fallback_title}, with {company}. "
-                f"We are a mobile mechanic service based in Manistee County. "
-                f"We also provide {services_text}.")
+        if company.lower() == "all by devoll":
+            fallback_sender = sender or "Matthew DeVall"
+            fallback_title = title or "Operator"
+            return (f"This is {fallback_sender}, {fallback_title}, with {company}. "
+                    f"We are a mobile mechanic service based in Manistee County. "
+                    f"We also provide {services_text}.")
+        who = ", ".join(p for p in (sender, title) if p)
+        lead_in = f"This is {who} with {company}." if who else f"This is {company}."
+        parts = [lead_in]
+        if location:
+            parts.append(f"We are based in {location}.")
+        if services_text:
+            parts.append(f"We provide {services_text}.")
+        return " ".join(parts)
 
     if section == "research_intro":
         if custom:
@@ -609,25 +618,30 @@ def _section_gate_errors(section: str, text: str, *, lead: dict,
                 if missing:
                     errors.append("must mention every configured service; missing " + ", ".join(missing))
         else:
-            if not all(token in lower for token in ("mobile mechanic", "manistee county")):
-                errors.append("must identify the mobile mechanic service and Manistee County base")
-            terms = {
-                "cleanouts": ("cleanout",), "routine_trash": ("trash",),
-                "scrap_metal": ("scrap", "metal"),
-                "construction_debris": ("construction", "debris"),
-                "vehicle_maintenance": ("vehicle", "maintenance"),
-                "snow_removal": ("snow", "removal"),
-            }
-            missing = [
-                service_id for service_id in _service_catalog()
-                if not any(token in lower for token in terms.get(service_id, (service_id,)))
-            ]
-            if missing:
-                errors.append("must mention every configured service; missing " + ", ".join(missing))
-            if (OUTREACH_IDENTITY.get("from_name") or "Matthew DeVall").lower() not in lower:
-                errors.append("must identify the configured sender")
-            if (OUTREACH_IDENTITY.get("title") or "Operator").lower() not in lower:
-                errors.append("must identify the configured sender title")
+            if business == "all by devoll":
+                if not all(token in lower for token in ("mobile mechanic", "manistee county")):
+                    errors.append("must identify the mobile mechanic service and Manistee County base")
+                terms = {
+                    "cleanouts": ("cleanout",), "routine_trash": ("trash",),
+                    "scrap_metal": ("scrap", "metal"),
+                    "construction_debris": ("construction", "debris"),
+                    "vehicle_maintenance": ("vehicle", "maintenance"),
+                    "snow_removal": ("snow", "removal"),
+                }
+                missing = [
+                    service_id for service_id in _service_catalog()
+                    if not any(token in lower for token in terms.get(service_id, (service_id,)))
+                ]
+                if missing:
+                    errors.append("must mention every configured service; missing " + ", ".join(missing))
+                if (OUTREACH_IDENTITY.get("from_name") or "Matthew DeVall").lower() not in lower:
+                    errors.append("must identify the configured sender")
+                if (OUTREACH_IDENTITY.get("title") or "Operator").lower() not in lower:
+                    errors.append("must identify the configured sender title")
+            else:
+                sender = str(OUTREACH_IDENTITY.get("from_name") or "").strip().lower()
+                if sender and sender not in lower:
+                    errors.append("must identify the configured sender")
     elif section == "research_intro":
         if not custom_tpl and ("reviewing your website" not in lower or "benefit" not in lower):
             errors.append("must introduce the website-based researched service fit")

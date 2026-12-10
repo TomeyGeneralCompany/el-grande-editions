@@ -71,7 +71,7 @@ def request(route,payload,settings=None):
     return result
 def link_token():
     return request("/link/token/create",{
-        "client_name":"El Grande — All by Devoll",
+        "client_name":(os.getenv("OUTREACH_BUSINESS_NAME","").strip() or "WALT"),
         "language":"en","country_codes":["US"],"products":["transactions"],
         "user":{"client_user_id":"el-grande-local-operator"},
     })["link_token"]

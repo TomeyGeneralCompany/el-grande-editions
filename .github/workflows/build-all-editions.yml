@@ -16,7 +16,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "0.18.33"
+  APP_VERSION: "0.18.34"
 
 jobs:
   build-windows-editions:

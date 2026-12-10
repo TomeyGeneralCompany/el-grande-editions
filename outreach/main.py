@@ -107,6 +107,121 @@ def _parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+def _http_business_search_fallback(
+    conn,
+    query: str,
+    run_leads: list,
+    *,
+    limit: int = 25,
+    require_website: bool = False,
+) -> str:
+    """Zero-browser HTTP local business search fallback (Google Places API or OpenStreetMap Nominatim)."""
+    import hashlib
+    import os
+    import httpx
+    from core.models import Lead
+
+    api_key = os.getenv("GOOGLE_PLACES_API_KEY", "").strip()
+    now = datetime.now().isoformat(timespec="seconds")
+    found = 0
+
+    if api_key:
+        try:
+            resp = httpx.post(
+                "https://places.googleapis.com/v1/places:searchText",
+                headers={
+                    "X-Goog-Api-Key": api_key,
+                    "X-Goog-FieldMask": (
+                        "places.id,places.displayName,places.formattedAddress,"
+                        "places.nationalPhoneNumber,places.websiteUri,places.primaryTypeDisplayName,"
+                        "places.googleMapsUri,places.rating,places.userRatingCount"
+                    ),
+                },
+                json={"textQuery": query, "maxResultCount": min(20, max(1, limit))},
+                timeout=15.0,
+            )
+            resp.raise_for_status()
+            places = resp.json().get("places") or []
+            for p in places:
+                if found >= limit:
+                    break
+                name = ((p.get("displayName") or {}).get("text") or "").strip()
+                website = (p.get("websiteUri") or "").strip() or None
+                if not name or (require_website and not website):
+                    continue
+                pid = (p.get("id") or hashlib.sha1(f"{name}:{p.get('formattedAddress','')}".encode()).hexdigest()[:16]).strip()
+                lead = Lead(
+                    place_key=f"gplaces:{pid}",
+                    name=name,
+                    category=((p.get("primaryTypeDisplayName") or {}).get("text") or "").strip() or None,
+                    address=(p.get("formattedAddress") or "").strip() or None,
+                    phone=(p.get("nationalPhoneNumber") or "").strip() or None,
+                    website=website,
+                    rating=p.get("rating"),
+                    reviews=p.get("userRatingCount"),
+                    maps_url=(p.get("googleMapsUri") or "").strip() or None,
+                    query=query,
+                )
+                store.save_lead(conn, lead, now)
+                run_leads.append(lead)
+                events.emit(events.LEAD, {"name": lead.name, "website": lead.website, "phone": lead.phone})
+                found += 1
+            return "ok_places_api"
+        except Exception as exc:
+            log.warning("Google Places API fallback failed (%s); falling back to OpenStreetMap.", exc)
+
+    # Zero-key OpenStreetMap Nominatim search (works everywhere with zero browser or API key)
+    try:
+        resp = httpx.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={
+                "q": query,
+                "format": "jsonv2",
+                "addressdetails": 1,
+                "extratags": 1,
+                "namedetails": 1,
+                "limit": min(40, max(5, limit)),
+            },
+            headers={"User-Agent": "WALT-LocalBusinessSearch/0.18 (Tomey General Company LLC)"},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        items = resp.json() or []
+    except Exception as exc:
+        log.error("Local business HTTP search failed: %s", exc)
+        return "http_search_error"
+
+    for item in items:
+        if found >= limit:
+            break
+        namedetails = item.get("namedetails") or {}
+        extratags = item.get("extratags") or {}
+        name = (namedetails.get("name") or item.get("name") or "").strip()
+        if not name:
+            display = str(item.get("display_name") or "").strip()
+            name = display.split(",", 1)[0].strip() if display else ""
+        website = (extratags.get("website") or extratags.get("contact:website") or extratags.get("url") or "").strip() or None
+        phone = (extratags.get("phone") or extratags.get("contact:phone") or "").strip() or None
+        if not name or (require_website and not website):
+            continue
+        osm_id = f"{item.get('osm_type','n')}:{item.get('osm_id') or hashlib.sha1(name.encode()).hexdigest()[:12]}"
+        lead = Lead(
+            place_key=f"osm:{osm_id}",
+            name=name,
+            category=str(item.get("type") or item.get("category") or "").replace("_", " ").strip() or None,
+            address=str(item.get("display_name") or "").strip() or None,
+            phone=phone,
+            website=website,
+            maps_url=f"https://www.openstreetmap.org/{item.get('osm_type','node')}/{item.get('osm_id','')}" if item.get("osm_id") else None,
+            query=query,
+        )
+        store.save_lead(conn, lead, now)
+        run_leads.append(lead)
+        events.emit(events.LEAD, {"name": lead.name, "website": lead.website, "phone": lead.phone})
+        found += 1
+    return "ok_osm_http"
+
+
 def main(argv=None) -> int:
     args = _parse_args(argv)
     setup_logging(args.query or "maps-search")
@@ -150,9 +265,18 @@ def main(argv=None) -> int:
         outcome = "blocked"
         log.warning("%s", exc)
     except ImportError:
-        outcome = "playwright_missing"
-        log.error("Playwright is not installed. Use Chamber discovery, CSV import, or Google Places API.")
-        return 1
+        log.info("Browser engine not installed; using direct HTTP local business search.")
+        if args.url:
+            outcome = "url_requires_browser"
+            log.error("Direct single-URL scraping requires Playwright; search by trade + city instead.")
+            return 1
+        outcome = _http_business_search_fallback(
+            conn,
+            args.query.strip(),
+            run_leads,
+            limit=max(1, int(args.limit)),
+            require_website=bool(args.with_website),
+        )
     finally:
         ended = datetime.now().isoformat(timespec="seconds")
         store.record_run(conn, args.query or args.url or "", started, ended, len(run_leads), outcome)

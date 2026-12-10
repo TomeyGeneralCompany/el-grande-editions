@@ -62,7 +62,7 @@ def _load_desk_entitlements():
 @app.before_request
 def _enforce_license_and_edition():
     path = request.path or "/"
-    if path.startswith("/brand/") or path.startswith("/static/") or path in ("/health", "/favicon.ico"):
+    if path.startswith("/brand/") or path.startswith("/static/") or path in ("/health", "/favicon.ico", "/el-grande-theme.css"):
         return None
     try:
         _editions, _lg, guard, ent = _load_desk_entitlements()
@@ -226,6 +226,7 @@ def theme_css():
 def _resolve_brand_asset(filename: str) -> Path | None:
     bundle_root = Path(os.environ.get("EL_GRANDE_BUNDLE_ROOT", "")) if os.environ.get("EL_GRANDE_BUNDLE_ROOT") else None
     candidates = [
+        BASE / "brand" / filename,
         BASE.parent / "integrations" / "all_by_devoll" / "brand" / filename,
         Path("/opt/el-grande/integrations/all_by_devoll/brand") / filename,
     ]
@@ -268,9 +269,18 @@ def brand_logo():
     return Response(status=404)
 
 
+def _webui_html(name: str) -> Path:
+    override = os.environ.get("OUTREACH_WEBUI_DIR", "").strip()
+    if override:
+        cand = Path(override) / name
+        if cand.is_file():
+            return cand
+    return HERE / name
+
+
 @app.route("/")
 def index():
-    return send_file(HERE / "index.html")
+    return send_file(_webui_html("index.html"))
 
 
 @app.route("/outreach")
@@ -278,12 +288,12 @@ def index():
 @app.route("/outreach/sender")
 @app.route("/outreach/sequences")
 def outreach_page():
-    return send_file(HERE / "outreach.html")
+    return send_file(_webui_html("outreach.html"))
 
 
 @app.route("/terminal")
 def terminal_page():
-    return send_file(HERE / "terminal.html")
+    return send_file(_webui_html("terminal.html"))
 
 
 @app.route("/start", methods=["POST"])

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 from datetime import datetime
 import html
+import io
 import json
 
 from flask import Blueprint, Response, jsonify, request
@@ -86,6 +88,46 @@ def api_dialer_status(call_sid: str):
     except bridge.DialerError as err:
         return jsonify({"ok": False, "error": str(err)}), 400
     return jsonify(result)
+
+
+@bp.route("/api/dialer/import-csv", methods=["POST"])
+def api_dialer_import_csv():
+    filename = "dialer-import.csv"
+    raw_text = ""
+    if "file" in request.files and request.files["file"].filename:
+        up = request.files["file"]
+        filename = str(up.filename or filename)
+        raw_bytes = up.read(5 * 1024 * 1024)
+        raw_text = raw_bytes.decode("utf-8-sig", errors="replace")
+    else:
+        body = request.get_json(silent=True) or {}
+        raw_text = str(body.get("csv") or request.form.get("csv") or "")
+        if body.get("filename"):
+            filename = str(body.get("filename"))
+    if not raw_text.strip():
+        return jsonify({"ok": False, "error": "Provide a CSV file or CSV text to import."}), 400
+    with store.connect() as conn:
+        stats = store.import_prospects_csv(conn, raw_text, source_label=f"Dialer CSV: {filename}")
+    return jsonify({"ok": True, **stats})
+
+
+@bp.route("/api/dialer/add-contact", methods=["POST"])
+def api_dialer_add_contact():
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    phone = str(body.get("phone") or "").strip()
+    category = str(body.get("category") or "").strip()
+    address = str(body.get("address") or "").strip()
+    notes = str(body.get("notes") or "").strip()
+    if not name or not phone:
+        return jsonify({"ok": False, "error": "Business/contact name and phone number are required."}), 400
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["business_name", "phone", "category", "city", "notes"])
+    w.writerow([name, phone, category, address, notes])
+    with store.connect() as conn:
+        stats = store.import_prospects_csv(conn, buf.getvalue(), source_label="Dialer Quick Add")
+    return jsonify({"ok": True, **stats})
 
 
 @bp.route("/api/dialer/hangup", methods=["POST"])
@@ -192,7 +234,7 @@ def dialer_page():
         </div>
 
         <div id="lead-empty" class="muted" style="margin:14px 0;display:none">
-          No callable prospects are waiting right now. Import a CSV, run Chamber/Google discovery, or toggle “Include previously called” to review callbacks.
+          No callable prospects are waiting right now. Use <strong>Add / Import Phone List</strong> below, or toggle “Include previously called” to review callbacks.
         </div>
 
         <div id="lead-box" style="margin-top:12px">
@@ -245,6 +287,27 @@ def dialer_page():
             <button type="button" id="save-disp-btn" disabled>Save Outcome</button>
           </div>
         </div>
+      </section>
+
+      <section class="card">
+        <details>
+          <summary style="cursor:pointer;font-weight:700">Add / Import Phone List (CSV or Quick Add)</summary>
+          <div style="margin-top:12px;display:grid;gap:12px">
+            <form id="dialer-add-form" class="row" style="gap:8px;flex-wrap:wrap">
+              <input id="add-name" type="text" placeholder="Business or contact name" required style="flex:1 1 180px">
+              <input id="add-phone" type="tel" placeholder="Phone (e.g. 555-234-5678)" required style="flex:1 1 150px">
+              <input id="add-category" type="text" placeholder="Category (optional)" style="flex:1 1 130px">
+              <input id="add-city" type="text" placeholder="City / address (optional)" style="flex:1 1 140px">
+              <button type="submit">Add to Queue</button>
+            </form>
+            <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+              <input id="dialer-csv-file" type="file" accept=".csv,text/csv">
+              <button type="button" id="dialer-csv-btn" class="secondary">Import CSV List</button>
+              <span class="hint">Columns: <code>business_name, phone, category, city, notes</code></span>
+            </div>
+            <div id="dialer-import-msg" class="hint" aria-live="polite"></div>
+          </div>
+        </details>
       </section>
 
       <section class="card">
@@ -595,6 +658,53 @@ document.querySelectorAll('.disp-btn').forEach(btn => {
     document.getElementById('callback-row').style.display = state.selectedDisp === 'callback' ? 'block' : 'none';
     document.getElementById('save-disp-btn').disabled = false;
   });
+});
+
+document.getElementById('dialer-add-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = document.getElementById('dialer-import-msg');
+  msg.textContent = 'Adding contact…';
+  try {
+    const resp = await fetch('/api/dialer/add-contact', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        name: document.getElementById('add-name').value.trim(),
+        phone: document.getElementById('add-phone').value.trim(),
+        category: document.getElementById('add-category').value.trim(),
+        address: document.getElementById('add-city').value.trim(),
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Could not add contact.');
+    document.getElementById('dialer-add-form').reset();
+    msg.textContent = `Saved (${data.inserted || 0} new, ${data.updated || 0} updated).`;
+    await loadQueue();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+});
+
+document.getElementById('dialer-csv-btn').addEventListener('click', async () => {
+  const input = document.getElementById('dialer-csv-file');
+  const msg = document.getElementById('dialer-import-msg');
+  if (!input.files || !input.files.length) {
+    msg.textContent = 'Select a CSV file first.';
+    return;
+  }
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  msg.textContent = 'Importing CSV…';
+  try {
+    const resp = await fetch('/api/dialer/import-csv', {method: 'POST', body: fd});
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'CSV import failed.');
+    input.value = '';
+    msg.textContent = `Imported ${data.inserted || 0} new, updated ${data.updated || 0}, skipped ${data.skipped || 0}.`;
+    await loadQueue();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
 });
 
 loadQueue().catch(err => setStatus(err.message));

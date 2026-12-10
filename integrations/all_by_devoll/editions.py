@@ -307,7 +307,7 @@ def required_module_for_desk_path(path: str) -> str | None:
     # Offline POS & Checkout ($39)
     if p == "/pos" or p.startswith("/pos/"):
         return "pos"
-    if p == "/payments" or p.startswith("/payments/"):
+    if p in ("/payments", "/payments.csv") or p.startswith("/payments/"):
         return "pos"
 
     # Local Bank Ledger & Tax Export ($39)
@@ -315,7 +315,12 @@ def required_module_for_desk_path(path: str) -> str | None:
         return "bank_ledger"
     if p == "/owner-vault" or p.startswith("/owner-vault/"):
         return "bank_ledger"
-    if p == "/reports/accountant" or p.startswith("/reports/accountant"):
+    if (
+        p in ("/export.csv", "/reports/accountant")
+        or p.startswith("/reports/accountant")
+        or p.startswith("/reports/quickbooks")
+        or p.startswith("/reports/year-end")
+    ):
         return "bank_ledger"
 
     # Trades Shop Desk & Auto-Reminders ($39)
@@ -330,6 +335,7 @@ def required_module_for_desk_path(path: str) -> str | None:
         or p.startswith("/recurring")
         or p.startswith("/automation")
         or p.startswith("/calendar")
+        or p.startswith("/appointments")
         or p.startswith("/quotes")
         or p.startswith("/reports/purchases")
         or p.startswith("/parts")
@@ -342,7 +348,7 @@ def required_module_for_desk_path(path: str) -> str | None:
 def required_module_for_outreach_path(path: str) -> str | None:
     """Return the module SKU required to access an Outreach/Dialer (:5050) path."""
     p = str(path or "/").split("?", 1)[0]
-    if p in ("/health", "/favicon.ico") or p.startswith(("/brand/", "/static/")):
+    if p in ("/health", "/favicon.ico", "/el-grande-theme.css") or p.startswith(("/brand/", "/static/")):
         return None
 
     # Local Power Dialer ($39)
@@ -382,7 +388,7 @@ def render_upgrade_gate_page(
     upgrade_usd = int(active_info.get("upgrade_price_usd", SUITE_PRICE_USD))
     home_url = str(active_info.get("home_url") or (desk_base_url + "/license"))
     license_url = (desk_base_url.rstrip("/") + "/license") if desk_base_url else "/license"
-    purchase_url = os.getenv("EL_GRANDE_PURCHASE_URL", "https://tomeygeneral.com/el-grande").strip()
+    purchase_url = os.getenv("EL_GRANDE_PURCHASE_URL", "https://tomeygeneral.gumroad.com").strip()
 
     suite_cta = (
         f"Unlock all 5 apps forever with the <strong>WALT Complete Suite (${SUITE_PRICE_USD})</strong> "

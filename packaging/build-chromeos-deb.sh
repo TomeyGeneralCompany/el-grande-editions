@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-VERS="${1:-0.18.33}"
+VERS="${1:-0.18.34}"
 EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-chromeos-package-${EDITION}"
@@ -18,6 +18,10 @@ case "$EDITION" in
     bank_ledger) SLUG="WALT-Bank-Ledger"; APP_LABEL="WALT Bank Ledger"; PKG_NAME="walt-bank-ledger-chromeos" ;;
     suite|*)     EDITION="suite"; SLUG="WALT"; APP_LABEL="WALT"; PKG_NAME="el-grande-chromeos" ;;
 esac
+
+ALL_CHROMEOS_PKGS="el-grande-chromeos walt-outreach-chromeos walt-dialer-chromeos walt-pos-chromeos walt-shop-desk-chromeos walt-bank-ledger-chromeos"
+OTHER_PKGS="$(printf '%s
+' $ALL_CHROMEOS_PKGS | grep -vx "$PKG_NAME" | paste -sd ',' - | sed 's/,/, /g')"
 
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" \
@@ -93,6 +97,8 @@ Version: ${VERS}
 Section: office
 Priority: optional
 Architecture: all
+Conflicts: ${OTHER_PKGS}
+Replaces: ${OTHER_PKGS}
 Maintainer: Tomey General Company <noreply@github.com>
 Depends: python3 (>= 3.10), python3-tk, python3-reportlab, python3-flask, python3-httpx, python3-dnspython, python3-dotenv
 Description: ${APP_LABEL} (Workflows, Accounting, Ledger & Ticketing) for ChromeOS

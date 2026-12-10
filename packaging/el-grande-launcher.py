@@ -139,7 +139,7 @@ def open_dashboard():
     try:
         prepare_local_data()
     except OSError as err:
-        messagebox.showerror("El Grande storage", str(err))
+        messagebox.showerror("WALT storage", str(err))
         return
     settings = read_env()
     service("daemon-reload")
@@ -147,7 +147,7 @@ def open_dashboard():
     if not controller.returncode:
         controller = service("restart", "el-grande-qwen-controller.service")
     if controller.returncode:
-        messagebox.showerror("El Grande startup", controller.stderr.strip() or "Could not start the Qwen controller.")
+        messagebox.showerror("WALT startup", controller.stderr.strip() or "Could not start the Qwen controller.")
         return
     if not try_dashboard(settings):
         desk = service("enable", "el-grande-desk.service")
@@ -155,26 +155,26 @@ def open_dashboard():
             # Also replaces any still-running pre-upgrade desk with no readiness route.
             desk = service("restart", "el-grande-desk.service")
         if desk.returncode:
-            messagebox.showerror("El Grande startup", desk.stderr.strip() or "Could not start the service.")
+            messagebox.showerror("WALT startup", desk.stderr.strip() or "Could not start the service.")
             return
     outreach = service("enable", "el-grande-outreach.service")
     if not outreach.returncode:
         outreach = service("restart", "el-grande-outreach.service")
     if outreach.returncode:
         messagebox.showerror(
-            "El Grande outreach startup",
+            "WALT outreach startup",
             outreach.stderr.strip() or "The local prospecting and email service could not start.")
     timer = service("enable", "--now", "el-grande-outreach-send.timer")
     if timer.returncode:
         messagebox.showerror(
-            "El Grande email scheduler",
+            "WALT email scheduler",
             timer.stderr.strip() or "The email scheduler could not start.")
     for _ in range(40):
         if try_dashboard(settings):
             webbrowser.open(URL + ("/settings" if "--setup" in sys.argv else ""))
             return
         time.sleep(0.25)
-    messagebox.showerror("El Grande startup", "The shop is not ready. See the El Grande desk service log for startup details.")
+    messagebox.showerror("WALT startup", "The shop is not ready. See the WALT desk service log for startup details.")
 
 
 def main():
@@ -182,7 +182,7 @@ def main():
         ensure_first_run_defaults()
         open_dashboard()
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        messagebox.showerror("El Grande startup", str(exc))
+        messagebox.showerror("WALT startup", str(exc))
 
 
 if __name__ == "__main__":

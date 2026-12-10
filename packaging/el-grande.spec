@@ -208,8 +208,8 @@ if sys.platform == "darwin":
         bundle_identifier=_mac_bundle_id,
         info_plist={
             "CFBundleDisplayName": _mac_label,
-            "CFBundleShortVersionString": "0.18.33",
-            "CFBundleVersion": "0.18.33",
+            "CFBundleShortVersionString": "0.18.34",
+            "CFBundleVersion": "0.18.34",
             "NSHighResolutionCapable": True,
             "LSUIElement": False,
         },

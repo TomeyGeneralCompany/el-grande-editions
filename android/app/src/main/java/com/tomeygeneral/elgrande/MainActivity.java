@@ -11,9 +11,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -78,7 +80,11 @@ public class MainActivity extends Activity {
                 android.view.Gravity.CENTER);
         frame.addView(loading, lp);
         setContentView(frame);
-        startBundledOllama(false);
+        if ("suite".equals(BuildConfig.EL_GRANDE_EDITION)
+                || "outreach".equals(BuildConfig.EL_GRANDE_EDITION)
+                || "shop_desk".equals(BuildConfig.EL_GRANDE_EDITION)) {
+            startBundledOllama(false);
+        }
 
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -122,10 +128,11 @@ public class MainActivity extends Activity {
             }
         });
         web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
-            if (url.startsWith(ROOT + "/") && ("application/pdf".equals(mime) || url.endsWith(".pdf"))) {
-                shareInvoice(url);
+            Uri parsed = Uri.parse(url);
+            if (isInternalAppUrl(parsed)) {
+                shareLocalFile(url, disposition, mime);
             } else {
-                Toast.makeText(this, "Only local invoice PDF downloads are supported", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Only local WALT exports and downloads are supported", Toast.LENGTH_LONG).show();
             }
         });
         try {
@@ -139,8 +146,11 @@ public class MainActivity extends Activity {
         }
         new Thread(() -> {
             try {
+                String rawAndroidId = Settings.Secure.getString(
+                        getContentResolver(), Settings.Secure.ANDROID_ID);
+                String androidId = rawAndroidId != null ? rawAndroidId : "";
                 Python.getInstance().getModule("mobile_server")
-                        .callAttr("start", getFilesDir().getAbsolutePath(), session, BuildConfig.EL_GRANDE_EDITION);
+                        .callAttr("start", getFilesDir().getAbsolutePath(), session, BuildConfig.EL_GRANDE_EDITION, androidId);
                 pollReady(0, loading);
             } catch (Exception error) {
                 ui.post(() -> new AlertDialog.Builder(this)
@@ -264,17 +274,44 @@ public class MainActivity extends Activity {
         return port == 8765 || port == 5050;
     }
 
-    private void shareInvoice(String url) {
+    private static String resolveExportMime(String filename, String headerMime) {
+        String lower = filename.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".csv")) return "text/csv";
+        if (lower.endsWith(".zip")) return "application/zip";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".iif") || lower.endsWith(".txt")) return "text/plain";
+        if (lower.endsWith(".sqlite3") || lower.endsWith(".db")) return "application/octet-stream";
+        if (headerMime != null && !headerMime.isEmpty()) {
+            int semi = headerMime.indexOf(';');
+            return (semi > 0 ? headerMime.substring(0, semi) : headerMime).trim();
+        }
+        return "application/octet-stream";
+    }
+
+    private void shareLocalFile(String url, String disposition, String mime) {
         new Thread(() -> {
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                conn.setRequestProperty("Cookie", "eg_session=" + session);
-                if (conn.getResponseCode() != 200) throw new IllegalStateException("Invoice request failed");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                if (url.startsWith(ROOT + "/")) {
+                    conn.setRequestProperty("Cookie", "eg_session=" + session);
+                }
+                if (conn.getResponseCode() != 200) {
+                    throw new IllegalStateException("Export request failed (HTTP " + conn.getResponseCode() + ")");
+                }
+                String srvDisp = conn.getHeaderField("Content-Disposition");
+                String srvMime = conn.getContentType();
+                String guessed = URLUtil.guessFileName(
+                        url,
+                        (srvDisp != null && !srvDisp.isEmpty()) ? srvDisp : disposition,
+                        (srvMime != null && !srvMime.isEmpty()) ? srvMime : mime);
+                String safeName = guessed.replaceAll("[^A-Za-z0-9._-]", "_");
+                if (safeName.isEmpty() || safeName.startsWith(".")) safeName = "walt-export.bin";
                 File dir = new File(getCacheDir(), "invoices");
-                if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Cannot create invoice cache");
-                File out = File.createTempFile("el-grande-", ".pdf", dir);
+                if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Cannot create export cache");
+                File out = new File(dir, safeName);
                 try (InputStream in = conn.getInputStream(); FileOutputStream target = new FileOutputStream(out)) {
                     byte[] buffer = new byte[8192];
                     int n;
@@ -282,17 +319,19 @@ public class MainActivity extends Activity {
                 } finally {
                     conn.disconnect();
                 }
+                String shareMime = resolveExportMime(safeName, srvMime != null ? srvMime : mime);
                 Uri shareUri = FileProvider.getUriForFile(this, getPackageName() + ".files", out);
                 Intent send = new Intent(Intent.ACTION_SEND);
-                send.setType("application/pdf");
+                send.setType(shareMime);
                 send.putExtra(Intent.EXTRA_STREAM, shareUri);
+                send.putExtra(Intent.EXTRA_SUBJECT, safeName);
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                ui.post(() -> startActivity(Intent.createChooser(send, "Share customer invoice")));
+                ui.post(() -> startActivity(Intent.createChooser(send, "Share or save " + safeName)));
             } catch (Exception error) {
-                ui.post(() -> Toast.makeText(this, "Invoice export failed: " + error.getMessage(),
+                ui.post(() -> Toast.makeText(this, "Export failed: " + error.getMessage(),
                         Toast.LENGTH_LONG).show());
             }
-        }, "invoice-share").start();
+        }, "local-export-share").start();
     }
 
     @Override

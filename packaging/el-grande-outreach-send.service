@@ -10,6 +10,9 @@ WorkingDirectory=/opt/el-grande/outreach
 Environment=PYTHONPATH=/opt/el-grande/outreach:/opt/el-grande/integrations/all_by_devoll
 Environment=OUTLEAD_HOME=%h/.local/share/el-grande/outreach
 Environment=OUTLEAD_ENV_FILE=%h/.config/el-grande/desk.env
+EnvironmentFile=-/opt/el-grande/edition.env
+EnvironmentFile=-%h/.config/el-grande/desk.env
+Environment=EL_GRANDE_REQUIRE_LICENSE=1
 Environment=OUTLEAD_SEED_CSV=/opt/el-grande/outreach/data/manistee-county-prospects.csv
 ExecStart=/usr/bin/python3 /opt/el-grande/outreach/automatic_sender.py
 UMask=0077

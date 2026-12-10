@@ -18,6 +18,16 @@ public final class AndroidPdf {
     public static void render(String path, int number, String customer, String phone,
             String location, String equipment, String service, String issue, String work,
             String total, String issuedAt) throws IOException {
+        render(path, number, customer, phone, location, equipment, service, issue, work,
+                total, issuedAt, "WALT", "");
+    }
+
+    public static void render(String path, int number, String customer, String phone,
+            String location, String equipment, String service, String issue, String work,
+            String total, String issuedAt, String businessName, String businessSubtitle) throws IOException {
+        String headerName = (businessName != null && !businessName.trim().isEmpty())
+                ? businessName.trim() : "WALT";
+        String headerSub = (businessSubtitle != null) ? businessSubtitle.trim() : "";
         PdfDocument document = new PdfDocument();
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         int page = 0;
@@ -26,7 +36,7 @@ public final class AndroidPdf {
         float y = 0;
         try {
             List<String> lines = new ArrayList<>();
-            lines.add("INVOICE   ABD-" + String.format(java.util.Locale.US, "%06d", number));
+            lines.add("INVOICE   #" + String.format(java.util.Locale.US, "%06d", number));
             lines.add("CUSTOMER: " + customer);
             if (!phone.isEmpty()) lines.add("PHONE: " + phone);
             if (!location.isEmpty()) lines.add("LOCATION: " + location);
@@ -52,10 +62,12 @@ public final class AndroidPdf {
                     paint.setColor(Color.WHITE);
                     paint.setTextSize(23);
                     paint.setFakeBoldText(true);
-                    canvas.drawText("ALL BY DEVOLL", 40, 52, paint);
-                    paint.setTextSize(11);
-                    paint.setFakeBoldText(false);
-                    canvas.drawText("Mobile repair and service  |  Manistee, Michigan", 42, 75, paint);
+                    canvas.drawText(headerName, 40, 52, paint);
+                    if (!headerSub.isEmpty()) {
+                        paint.setTextSize(11);
+                        paint.setFakeBoldText(false);
+                        canvas.drawText(headerSub, 42, 75, paint);
+                    }
                     y = 135;
                 }
                 if (i == -1) continue;

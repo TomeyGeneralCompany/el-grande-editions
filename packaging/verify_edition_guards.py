@@ -155,6 +155,11 @@ def run_full_guard_suite() -> None:
             outreach_client = outreach_app.test_client()
 
             try:
+                # 0. Vendor public key must NOT be the public RFC 8032 test vector
+                assert license_guard.DEFAULT_VENDOR_PUBLIC_KEY_HEX != (
+                    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+                ), "DEFAULT_VENDOR_PUBLIC_KEY_HEX is still the public RFC 8032 test key!"
+
                 # 2. Unactivated fail-closed lockout
                 for p in ("/health", "/ready", "/brand/walt.png", "/brand/tomey-seal.png"):
                     code, _ = _http_req(base + p)
@@ -257,9 +262,13 @@ def run_full_guard_suite() -> None:
                     # Verify Desk routes
                     desk_matrix = [
                         ("pos", "/pos"),
+                        ("pos", "/payments.csv"),
                         ("bank_ledger", "/bank"),
                         ("bank_ledger", "/owner-vault"),
                         ("bank_ledger", "/reports/accountant"),
+                        ("bank_ledger", "/reports/quickbooks.csv"),
+                        ("bank_ledger", "/reports/year-end.csv"),
+                        ("bank_ledger", "/export.csv"),
                         ("shop_desk", "/inventory"),
                         ("shop_desk", "/work-orders"),
                     ]
@@ -275,6 +284,7 @@ def run_full_guard_suite() -> None:
                         ("outreach", "/outreach"),
                         ("outreach", "/api/outreach/stats"),
                         ("dialer", "/dialer"),
+                        ("dialer", "/api/dialer/queue"),
                     ]
                     for req_mod, path in outreach_matrix:
                         r = outreach_client.get(path)

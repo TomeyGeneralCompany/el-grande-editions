@@ -26,7 +26,7 @@ import threading
 import time
 import webbrowser
 
-APP_VERSION = "0.18.33"
+APP_VERSION = "0.18.34"
 DESK_URL = "http://127.0.0.1:8765"
 
 
@@ -206,7 +206,12 @@ def _install_macos_launch_agent(log: logging.Logger) -> None:
     plist_dir = Path.home() / "Library" / "LaunchAgents"
     plist_path = plist_dir / "com.tomeygeneral.elgrande.plist"
     if plist_path.exists():
-        return
+        try:
+            existing_plist = plist_path.read_text(encoding="utf-8", errors="ignore")
+            if f"<string>{exe}</string>" in existing_plist:
+                return
+        except OSError:
+            pass
     try:
         plist_dir.mkdir(parents=True, exist_ok=True)
         plist_path.write_text(
@@ -435,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
     need_qwen = "qwen-controller" in services
 
     # Single-instance fast path: if already running, open the active edition home URL
-    if _port_open(8765) and (not need_outreach or _port_open(5050)):
+    if _port_open(8765) and _port_open(5050):
         if not args.no_browser and not args.background:
             webbrowser.open(home_url)
         return 0
@@ -445,26 +450,28 @@ def main(argv: list[str] | None = None) -> int:
     if not args.background:
         _install_macos_launch_agent(log)
 
+    # Always boot all 3 local services so first-session activation and in-place
+    # $39 -> $119 Suite upgrades work immediately with zero restart. Server-side
+    # license_guard + editions middleware still enforces 403 on all unlicensed routes.
     stop_event = threading.Event()
-    service_table = [("desk", _serve_desk)]
-    if need_qwen:
-        service_table.insert(0, ("qwen-controller", _serve_qwen_controller))
-    if need_outreach:
-        service_table.append(("outreach", lambda: _serve_outreach(log)))
+    service_table = [
+        ("qwen-controller", _serve_qwen_controller),
+        ("desk", _serve_desk),
+        ("outreach", lambda: _serve_outreach(log)),
+    ]
 
     for name, target in service_table:
         threading.Thread(
             target=_supervise, args=(name, target, stop_event, log), name=f"eg-{name}", daemon=True
         ).start()
 
-    if "outreach" in (edition_info.get("modules") or []):
-        threading.Thread(
-            target=_autopilot_loop, args=(stop_event, log), name="eg-autopilot", daemon=True
-        ).start()
+    threading.Thread(
+        target=_autopilot_loop, args=(stop_event, log), name="eg-autopilot", daemon=True
+    ).start()
 
     deadline = time.monotonic() + 20.0
     while time.monotonic() < deadline:
-        if _port_open(8765) and (not need_outreach or _port_open(5050)):
+        if _port_open(8765) and _port_open(5050):
             break
         time.sleep(0.2)
 
