@@ -187,4 +187,23 @@ class OfficeSettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             office_settings.save({"OUTREACH_DIALER_DAILY_CAP": "0"})
 
+    def test_embedded_outreach_reload_skips_systemctl(self):
+        with patch.dict(os.environ, {"EL_GRANDE_EMBEDDED": "1"}, clear=False):
+            with patch.object(desk.subprocess, "run", side_effect=AssertionError("systemctl must not run in embedded mode")):
+                self.assertTrue(desk._reload_or_restart_outreach(autosend_enabled=True))
+            html = office_settings.page({}, "outreach-saved")
+            self.assertIn("Email outreach settings saved and applied.", html)
+
+    def test_blank_mail_ports_default_and_detail_error_renders(self):
+        saved = office_settings.save({
+            "SMTP_EMAIL": "sender@example.com",
+            "SMTP_PORT": "",
+            "IMAP_PORT": "",
+        })
+        self.assertEqual(saved["SMTP_PORT"], "587")
+        self.assertEqual(saved["IMAP_PORT"], "993")
+        html = office_settings.page(saved, "outreach-failed", detail="Enter a valid outreach email address")
+        self.assertIn("Email settings could not be saved: Enter a valid outreach email address", html)
+
 if __name__=="__main__":unittest.main()
+

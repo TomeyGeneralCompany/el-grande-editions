@@ -44,7 +44,7 @@ def _sender_info(settings=None):
     phone = pick("OUTREACH_PHONE")
     website = pick("OUTREACH_WEBSITE")
     user = pick("SMTP_EMAIL", "ABD_REPORT_SMTP_USER", "ABD_IMAP_USER")
-    password = pick("SMTP_APP_PASSWORD", "ABD_REPORT_SMTP_APP_PASSWORD", "ABD_IMAP_APP_PASSWORD")
+    password = pick("SMTP_APP_PASSWORD", "ABD_REPORT_SMTP_APP_PASSWORD", "ABD_IMAP_APP_PASSWORD").replace(" ", "")
     host = pick("SMTP_HOST", default="smtp.gmail.com")
     port_raw = pick("SMTP_PORT", default="587")
     port = int(port_raw) if port_raw.isdecimal() else 587
@@ -206,13 +206,13 @@ def send_customer_email(to_email, subject, body, attachment_path=None, settings=
                 filename=pdf.name,
             )
     if info["port"] == 465:
-        with smtplib.SMTP_SSL(info["host"], info["port"], context=ssl.create_default_context(), timeout=20) as server:
+        with smtplib.SMTP_SSL(info["host"], info["port"], context=office_settings._mail_ssl_context(), timeout=20) as server:
             server.login(info["user"], info["password"])
             server.send_message(msg)
     else:
         with smtplib.SMTP(info["host"], info["port"], timeout=20) as server:
             server.ehlo()
-            server.starttls(context=ssl.create_default_context())
+            server.starttls(context=office_settings._mail_ssl_context())
             server.ehlo()
             server.login(info["user"], info["password"])
             server.send_message(msg)

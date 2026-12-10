@@ -82,6 +82,32 @@ def main() -> int:
                 )
                 print(f"SMOKE OK {url} -> {status} ({len(body)} bytes)")
 
+            if expected_protected_status == 200:
+                from urllib.parse import urlencode as _urlencode
+                save_body = _urlencode({
+                    "SMTP_EMAIL": "smoke@example.com",
+                    "SMTP_APP_PASSWORD": "abcd efgh ijkl mnop",
+                    "SMTP_HOST": "smtp.gmail.com",
+                    "SMTP_PORT": "587",
+                    "IMAP_HOST": "imap.gmail.com",
+                    "IMAP_PORT": "993",
+                    "OUTREACH_FROM_NAME": "Smoke Test",
+                    "OUTREACH_BUSINESS_NAME": "Smoke Shop",
+                    "OUTREACH_AUTOSEND_ENABLED": "0",
+                }).encode("utf-8")
+                save_req = urllib.request.Request(
+                    "http://127.0.0.1:8765/settings/save-outreach",
+                    data=save_body,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(save_req, timeout=10) as save_resp:
+                    save_html = save_resp.read().decode("utf-8", errors="replace")
+                    assert save_resp.status == 200, f"Unexpected save-outreach status: {save_resp.status}"
+                    assert "status=outreach-saved" in save_resp.geturl(), f"Expected outreach-saved redirect, got {save_resp.geturl()}"
+                    assert "Email outreach settings saved" in save_html, "Missing outreach-saved confirmation text"
+                    print(f"SMOKE OK POST /settings/save-outreach -> {save_resp.geturl()}")
+
             token_file = Path(td) / ".config" / "el-grande" / "qwen-controller.token"
             token = token_file.read_text(encoding="utf-8").strip()
             req = urllib.request.Request(

@@ -161,6 +161,7 @@ def _run_embedded_job_in_thread(cmd: list[str], label: str):
         script_idx = next((i for i, a in enumerate(cmd) if str(a).endswith(".py")), -1)
         if script_idx < 0:
             raise RuntimeError(f"Unsupported command: {cmd}")
+        _refresh_embedded_config()
         script_name = Path(cmd[script_idx]).stem
         script_args = list(cmd[script_idx + 1:])
         mod = importlib.import_module(script_name)
@@ -370,21 +371,91 @@ def _systemctl_user(*args: str) -> tuple[bool, str]:
         return False, str(exc)
 
 
+def _refresh_embedded_config() -> None:
+    if os.environ.get("EL_GRANDE_EMBEDDED") == "1":
+        try:
+            import config as _cfg
+            if hasattr(_cfg, "reload_runtime_settings"):
+                _cfg.reload_runtime_settings()
+        except Exception:
+            pass
+
+
+def _live_smtp_credentials() -> tuple[str, str]:
+    saved = _load_desk_settings()
+    email_addr = str(
+        saved.get("SMTP_EMAIL")
+        or os.environ.get("SMTP_EMAIL")
+        or SMTP.get("email")
+        or saved.get("ABD_REPORT_SMTP_USER")
+        or saved.get("ABD_IMAP_USER")
+        or os.environ.get("ABD_IMAP_USER")
+        or ""
+    ).strip()
+    password = str(
+        saved.get("SMTP_APP_PASSWORD")
+        or os.environ.get("SMTP_APP_PASSWORD")
+        or SMTP.get("password")
+        or saved.get("ABD_REPORT_SMTP_APP_PASSWORD")
+        or saved.get("ABD_IMAP_APP_PASSWORD")
+        or os.environ.get("ABD_IMAP_APP_PASSWORD")
+        or ""
+    ).replace(" ", "").strip()
+    return email_addr, password
+
+
+def _live_identity_is_placeholder() -> bool:
+    saved = _load_desk_settings()
+    from_name = str(
+        saved.get("OUTREACH_FROM_NAME")
+        or os.environ.get("OUTREACH_FROM_NAME")
+        or OUTREACH_IDENTITY.get("from_name")
+        or ""
+    ).strip()
+    biz_name = str(
+        saved.get("OUTREACH_BUSINESS_NAME")
+        or os.environ.get("OUTREACH_BUSINESS_NAME")
+        or OUTREACH_IDENTITY.get("business_name")
+        or ""
+    ).strip()
+    if from_name and biz_name:
+        return from_name == "Your Name" or biz_name == "Your Company"
+    return bool(IDENTITY_IS_PLACEHOLDER)
+
+
+def _live_test_send_address() -> str:
+    saved = _load_desk_settings()
+    smtp_email, _ = _live_smtp_credentials()
+    return str(
+        saved.get("TEST_SEND_ADDRESS")
+        or os.environ.get("TEST_SEND_ADDRESS")
+        or TEST_SEND_ADDRESS
+        or smtp_email
+        or ""
+    ).strip()
+
+
 @app.route("/api/outreach/autopilot/status")
 def outreach_autopilot_status():
+    _refresh_embedded_config()
     enabled = _autopilot_enabled()
-    timer_ok, timer_out = _systemctl_user("is-active", "el-grande-outreach-send.timer")
+    if os.environ.get("EL_GRANDE_EMBEDDED") == "1":
+        timer_active = enabled
+    else:
+        timer_ok, timer_out = _systemctl_user("is-active", "el-grande-outreach-send.timer")
+        timer_active = bool(timer_ok and timer_out == "active")
     with _run["lock"]:
-        running = bool(_run["proc"] and _run["proc"].poll() is None and not _run["done"])
+        running = (
+            bool(_run["proc"] and _run["proc"].poll() is None and not _run["done"])
+            or (_run["proc"] is None and not _run["done"])
+        )
         kind = _run["kind"] if running else None
         command = _run["label"] if running else None
     site_url = _current_website_url()
-    saved = _load_desk_settings()
-    smtp_email = str(saved.get("SMTP_EMAIL") or SMTP.get("email") or "").strip()
-    smtp_pw = str(saved.get("SMTP_APP_PASSWORD") or SMTP.get("password") or "").strip()
+    smtp_email, smtp_pw = _live_smtp_credentials()
     return jsonify({
         "enabled": enabled,
-        "timer_active": bool(timer_ok and timer_out == "active"),
+        "timer_active": timer_active,
         "running_now": running,
         "running_kind": kind,
         "running_command": command,
@@ -396,13 +467,12 @@ def outreach_autopilot_status():
 
 @app.route("/api/outreach/autopilot/start", methods=["POST"])
 def outreach_autopilot_start():
+    _refresh_embedded_config()
     if SEQUENCE.get("dry_run", False):
         return jsonify({"ok": False, "error": "Automatic sending is disabled by the code-level dry-run gate."}), 400
-    if IDENTITY_IS_PLACEHOLDER:
+    if _live_identity_is_placeholder():
         return jsonify({"ok": False, "error": "Finish setting up your business name and sender identity in Settings first."}), 400
-    saved = _load_desk_settings()
-    smtp_email = str(saved.get("SMTP_EMAIL") or SMTP.get("email") or "").strip()
-    smtp_pw = str(saved.get("SMTP_APP_PASSWORD") or SMTP.get("password") or "").strip()
+    smtp_email, smtp_pw = _live_smtp_credentials()
     if not (smtp_email and smtp_pw):
         return jsonify({"ok": False, "error": "Save your Gmail SMTP email and App Password in Settings before starting autopilot."}), 400
     site_url = _current_website_url()
@@ -419,11 +489,15 @@ def outreach_autopilot_start():
 
     os.environ["OUTREACH_AUTOSEND_ENABLED"] = "1"
     os.environ["OUTREACH_DISCOVERY_ENABLED"] = "1"
-    _systemctl_user("enable", "--now", "el-grande-outreach-send.timer")
+    if os.environ.get("EL_GRANDE_EMBEDDED") != "1":
+        _systemctl_user("enable", "--now", "el-grande-outreach-send.timer")
 
     started_now = False
     with _run["lock"]:
-        busy = bool(_run["proc"] and _run["proc"].poll() is None)
+        busy = (
+            bool(_run["proc"] and _run["proc"].poll() is None)
+            or (_run["proc"] is None and not _run["done"])
+        )
     if not busy:
         resp = _launch(
             [sys.executable, "-u", "automatic_sender.py"],
@@ -455,8 +529,9 @@ def outreach_autopilot_stop():
         return jsonify({"ok": False, "error": str(exc)}), 400
 
     os.environ["OUTREACH_AUTOSEND_ENABLED"] = "0"
-    _systemctl_user("disable", "--now", "el-grande-outreach-send.timer")
-    _systemctl_user("stop", "el-grande-outreach-send.service")
+    if os.environ.get("EL_GRANDE_EMBEDDED") != "1":
+        _systemctl_user("disable", "--now", "el-grande-outreach-send.timer")
+        _systemctl_user("stop", "el-grande-outreach-send.service")
 
     stopped_proc = False
     with _run["lock"]:
@@ -583,9 +658,10 @@ def outreach_send_campaign():
         return jsonify({"error": "Enter a positive email count."}), 400
     if order not in ("oldest", "latest", "score"):
         return jsonify({"error": "Invalid send order."}), 400
+    _refresh_embedded_config()
     if SEQUENCE.get("dry_run", True):
         return jsonify({"error": "Live sending is disabled in configuration."}), 400
-    if IDENTITY_IS_PLACEHOLDER:
+    if _live_identity_is_placeholder():
         return jsonify({"error": "Finish setting up your business identity in Settings first."}), 400
     now = datetime.now().isoformat(timespec="seconds")
     with store.connect() as conn:
@@ -603,16 +679,18 @@ def outreach_send_campaign():
 
 @app.route("/api/outreach/test-send", methods=["POST"])
 def outreach_test_send():
-    if not TEST_SEND_ADDRESS:
+    _refresh_embedded_config()
+    target_addr = _live_test_send_address()
+    if not target_addr:
         return jsonify({"ok": False, "error": "Set TEST_SEND_ADDRESS or SMTP_EMAIL in Settings first."}), 400
     result = mailer.send_email(
-        TEST_SEND_ADDRESS,
+        target_addr,
         "El Grande — test email",
         "This is a safe test email sent only to your configured test address.\n\nNo prospects were emailed.",
         dry_run=False,
     )
     if result.status == "sent":
-        return jsonify({"ok": True, "message": f"Sent test email to {TEST_SEND_ADDRESS}"})
+        return jsonify({"ok": True, "message": f"Sent test email to {target_addr}"})
     return jsonify({"ok": False, "error": result.error or "Test send failed"}), 500
 
 

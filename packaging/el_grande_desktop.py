@@ -26,7 +26,7 @@ import threading
 import time
 import webbrowser
 
-APP_VERSION = "0.18.29"
+APP_VERSION = "0.18.30"
 DESK_URL = "http://127.0.0.1:8765"
 
 
@@ -109,6 +109,14 @@ def _configure_environment(root: Path, cfg_dir: Path, data_dir: Path, outreach_d
     env_path = cfg_dir / "desk.env"
     os.environ["EL_GRANDE_EMBEDDED"] = "1"
     os.environ["EL_GRANDE_BUNDLE_ROOT"] = str(root)
+    try:
+        import certifi
+        ca_file = certifi.where()
+        if ca_file and Path(ca_file).is_file():
+            os.environ.setdefault("SSL_CERT_FILE", ca_file)
+            os.environ.setdefault("REQUESTS_CA_BUNDLE", ca_file)
+    except Exception:
+        pass
     os.environ["ABD_DB"] = str(data_dir / "data" / "tickets.sqlite3")
     os.environ["OUTLEAD_HOME"] = str(outreach_dir)
     os.environ["OUTLEAD_ENV_FILE"] = str(env_path)
@@ -164,7 +172,9 @@ def _maybe_start_ollama(log: logging.Logger) -> None:
         for cand in (
             "/usr/local/bin/ollama",
             "/opt/homebrew/bin/ollama",
+            "/Applications/Ollama.app/Contents/Resources/ollama",
             str(Path.home() / "AppData" / "Local" / "Programs" / "Ollama" / "ollama.exe"),
+            r"C:\Program Files\Ollama\ollama.exe",
         ):
             if Path(cand).is_file():
                 ollama_bin = cand
@@ -261,8 +271,20 @@ def _autopilot_loop(stop_event: threading.Event, log: logging.Logger) -> None:
         return
     while not stop_event.is_set():
         try:
-            import automatic_sender
-            automatic_sender.main()
+            import office_settings
+            saved = office_settings.existing()
+            for k, v in saved.items():
+                if k and k != "EL_GRANDE_REQUIRE_LICENSE":
+                    os.environ[k] = v
+            try:
+                import config as _outreach_cfg
+                if hasattr(_outreach_cfg, "reload_runtime_settings"):
+                    _outreach_cfg.reload_runtime_settings()
+            except Exception:
+                pass
+            if str(saved.get("OUTREACH_AUTOSEND_ENABLED") or os.environ.get("OUTREACH_AUTOSEND_ENABLED") or "0").strip() == "1":
+                import automatic_sender
+                automatic_sender.main()
         except Exception:
             log.exception("Autopilot tick failed")
         if stop_event.wait(900.0):

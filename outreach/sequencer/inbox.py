@@ -71,8 +71,14 @@ def fetch_replies(lead_emails: set[str], since_days: int = 30,
     targets = {str(e).strip().lower() for e in (lead_emails or set()) if e}
     if not targets:
         return {}
-    user = str(os.environ.get("SMTP_EMAIL") or SMTP.get("email") or "").strip()
-    password = str(os.environ.get("SMTP_APP_PASSWORD") or SMTP.get("password") or "").strip()
+    user = str(
+        os.environ.get("SMTP_EMAIL") or SMTP.get("email")
+        or os.environ.get("ABD_IMAP_USER") or ""
+    ).strip()
+    password = str(
+        os.environ.get("SMTP_APP_PASSWORD") or SMTP.get("password")
+        or os.environ.get("ABD_IMAP_APP_PASSWORD") or ""
+    ).replace(" ", "").strip()
     if not user or not password:
         return {}
 
@@ -82,7 +88,8 @@ def fetch_replies(lead_emails: set[str], since_days: int = 30,
     outcomes: dict[str, str] = {}
 
     try:
-        with imaplib.IMAP4_SSL(host, port, timeout=timeout_s) as box:
+        from sequencer.mailer import _ssl_context
+        with imaplib.IMAP4_SSL(host, port, ssl_context=_ssl_context(), timeout=timeout_s) as box:
             box.login(user, password)
             box.select("INBOX", readonly=True)
             status, data = box.search(None, "SINCE", since_str)

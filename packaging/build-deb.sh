@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-VERS="${1:-0.18.29}"
+VERS="${1:-0.18.30}"
 EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-package"

@@ -1,5 +1,5 @@
 #define MyAppName "El Grande"
-#define MyAppVersion "0.18.29"
+#define MyAppVersion "0.18.30"
 #define MyAppPublisher "Tomey General Company LLC"
 #define MyAppExeName "ElGrande.exe"
 
@@ -19,6 +19,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+CloseApplicationsFilter=*.exe,*.dll
+RestartApplications=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

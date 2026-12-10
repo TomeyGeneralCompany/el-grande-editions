@@ -209,8 +209,9 @@ def _owner_sms_summary(ticket, record, settlement, *, tamper_alerts=None):
     return f"{prefix}{biz} job ABD-{ticket['id']:06d} ({ticket['customer']}) finalized: Invoice {inv}."
 
 def send_report(destination,subject,body,*,smtp_user=None,smtp_password=None,smtp_host=None,smtp_port=None):
-    user=(smtp_user or "").strip() or os.getenv("ABD_REPORT_SMTP_USER") or os.getenv("ABD_IMAP_USER","")
-    password=(smtp_password or "").strip() or os.getenv("ABD_REPORT_SMTP_APP_PASSWORD") or os.getenv("ABD_IMAP_APP_PASSWORD","")
+    import office_settings as _os
+    user=(smtp_user or "").strip() or os.getenv("ABD_REPORT_SMTP_USER") or os.getenv("ABD_IMAP_USER") or os.getenv("SMTP_EMAIL","")
+    password=((smtp_password or "").strip() or os.getenv("ABD_REPORT_SMTP_APP_PASSWORD") or os.getenv("ABD_IMAP_APP_PASSWORD") or os.getenv("SMTP_APP_PASSWORD","")).replace(" ","")
     if not user or not password:
         raise RuntimeError("Configure business Gmail credentials for owner reports")
     msg=EmailMessage()
@@ -222,13 +223,16 @@ def send_report(destination,subject,body,*,smtp_user=None,smtp_password=None,smt
     if host not in ("smtp.gmail.com",):
         raise RuntimeError("Only the configured Gmail SMTP service is supported")
     port=int(smtp_port or 465)
+    tls_ctx=_os._mail_ssl_context()
     if port == 587:
         with smtplib.SMTP(host,587,timeout=25) as server:
-            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
+            server.starttls(context=tls_ctx)
+            server.ehlo()
             server.login(user,password)
             server.send_message(msg)
     else:
-        with smtplib.SMTP_SSL(host,465,context=ssl.create_default_context(),timeout=25) as server:
+        with smtplib.SMTP_SSL(host,465,context=tls_ctx,timeout=25) as server:
             server.login(user,password)
             server.send_message(msg)
 

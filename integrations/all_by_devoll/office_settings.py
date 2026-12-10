@@ -5,10 +5,12 @@ Gmail credentials and bank display details stay on the workstation.
 import html
 import imaplib
 import smtplib
+import ssl
 import os
 from pathlib import Path
 import re
 import tempfile
+from urllib.parse import urlsplit
 
 # Load-bearing embedded scripture integrity anchor (5 of 7)
 _COVENANT_ANCHOR = "Matthew 7:24 — Therefore whosoever heareth these sayings of mine, and doeth them, I will liken him unto a wise man, which built his house upon a rock:"
@@ -35,6 +37,7 @@ EDITABLE=("ABD_OWNER_REPORT_TO","ABD_IMAP_USER","ABD_IMAP_APP_PASSWORD",
           "OUTREACH_TEMPLATE_CLOSING","OUTREACH_TEMPLATE_SUBJECTS","OUTREACH_TEMPLATE_QWEN_PREFIX",
           "OUTREACH_MODEL_INSTRUCTIONS","OUTREACH_TAGLINE",
           "OUTREACH_LOCATION","OUTREACH_LOGO_PATH",
+          "EL_GRANDE_QWEN_MODEL",
           "EL_GRANDE_PARENT_NAME","EL_GRANDE_PARENT_SPLIT_PCT",
           "EL_GRANDE_TRADE_PRESET","EL_GRANDE_ITEM_LABEL",
           "EL_GRANDE_SUPPLIER_LINKS","EL_GRANDE_BACKUP_DIR","EL_GRANDE_PAYMENT_URL","EL_GRANDE_PAYMENT_LABEL",
@@ -149,6 +152,17 @@ def remove_logo():
     os.environ.pop("OUTREACH_LOGO_PATH",None)
 
 
+def _mail_ssl_context():
+    for path in (os.environ.get("EL_GRANDE_CA_BUNDLE",""),os.environ.get("SSL_CERT_FILE","")):
+        if path and os.path.isfile(path) and os.path.getsize(path)>1000:
+            return ssl.create_default_context(cafile=path)
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
 def test_email_connection(payload=None):
     """Verify SMTP STARTTLS and IMAP SSL login using submitted or saved credentials."""
     saved=existing()
@@ -167,12 +181,18 @@ def test_email_connection(payload=None):
         raise ValueError("SMTP port must be between 1 and 65535")
     if not imap_port_raw.isdecimal() or not 1<=int(imap_port_raw)<=65535:
         raise ValueError("IMAP port must be between 1 and 65535")
-    with smtplib.SMTP(smtp_host,int(smtp_port_raw),timeout=10) as client:
-        client.ehlo()
-        client.starttls()
-        client.ehlo()
-        client.login(email_addr,password)
-    with imaplib.IMAP4_SSL(imap_host,int(imap_port_raw),timeout=10) as mailbox:
+    tls_ctx=_mail_ssl_context()
+    smtp_port=int(smtp_port_raw)
+    if smtp_port==465:
+        with smtplib.SMTP_SSL(smtp_host,smtp_port,context=tls_ctx,timeout=10) as client:
+            client.login(email_addr,password)
+    else:
+        with smtplib.SMTP(smtp_host,smtp_port,timeout=10) as client:
+            client.ehlo()
+            client.starttls(context=tls_ctx)
+            client.ehlo()
+            client.login(email_addr,password)
+    with imaplib.IMAP4_SSL(imap_host,int(imap_port_raw),ssl_context=tls_ctx,timeout=10) as mailbox:
         mailbox.login(email_addr,password)
     return f"Verified SMTP ({smtp_host}) and IMAP ({imap_host}) login for {email_addr}."
 
@@ -234,11 +254,11 @@ def save(payload, *, _vault_authorized=False):
             if v and v not in ("stripe","square","paypal"):
                 raise ValueError("Choose Stripe, Square, or PayPal as the default payment gateway")
         elif key=="EL_GRANDE_PUBLIC_BASE_URL":
-            if value:
-                u=urlsplit(value)
+            if v:
+                u=urlsplit(v)
                 if u.scheme not in ("http","https") or not u.netloc:
                     raise ValueError("Enter a valid public base URL starting with https:// or http://.")
-                value=f"{u.scheme}://{u.netloc}"
+                v=f"{u.scheme}://{u.netloc}"
         elif key in ("SQUARE_ENV","PAYPAL_ENV"):
             if v and v not in ("production","sandbox"):
                 raise ValueError("Environment must be production or sandbox")
@@ -271,7 +291,9 @@ def save(payload, *, _vault_authorized=False):
         elif key in ("ABD_BANK_NAME","ABD_BANK_LABEL"):
             if len(v)>100:raise ValueError("Bank name or nickname is too long")
         elif key in ("SMTP_PORT","IMAP_PORT"):
-            if not v.isdecimal() or not 1<=int(v)<=65535:
+            if not v:
+                v="587" if key=="SMTP_PORT" else "993"
+            elif not v.isdecimal() or not 1<=int(v)<=65535:
                 raise ValueError("Mail server ports must be between 1 and 65535")
         elif key=="OUTREACH_AUTOSEND_ENABLED" and v not in ("0","1"):
             raise ValueError("Automatic email sending must be enabled or disabled")
@@ -295,6 +317,9 @@ def save(payload, *, _vault_authorized=False):
             import trade_config
             if v and v not in trade_config.TRADE_PRESETS:
                 raise ValueError("Choose a valid trade preset")
+        elif key=="EL_GRANDE_QWEN_MODEL":
+            if v not in ("qwen3:0.6b","qwen3:1.7b","qwen3:4b","qwen3:8b"):
+                raise ValueError("Choose a supported Qwen3 model")
         elif key=="EL_GRANDE_PAYMENT_URL":
             import trade_config
             v=trade_config.validate_payment_url(v)
@@ -343,6 +368,10 @@ def save(payload, *, _vault_authorized=False):
     # The same authorized business Gmail credential is used for incoming
     # service requests and outgoing completed-job notifications.
     old["ABD_REPORT_SMTP_APP_PASSWORD"]=old.get("ABD_IMAP_APP_PASSWORD","")
+    if not str(old.get("SMTP_EMAIL") or "").strip() and business and business != DEFAULT_BUSINESS:
+        old["SMTP_EMAIL"]=business
+    if not str(old.get("SMTP_APP_PASSWORD") or "").strip() and str(old.get("ABD_IMAP_APP_PASSWORD") or "").strip():
+        old["SMTP_APP_PASSWORD"]=old.get("ABD_IMAP_APP_PASSWORD","")
     HOME_CONFIG.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
     os.chmod(HOME_CONFIG.parent,0o700)
     # Atomic replacement with restrictive permissions to avoid truncated settings
@@ -359,10 +388,21 @@ def save(payload, *, _vault_authorized=False):
         os.replace(tmp,HOME_CONFIG)
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
+    if not str(old.get("SMTP_EMAIL") or "").strip() and business and business != DEFAULT_BUSINESS:
+        old["SMTP_EMAIL"]=business
+    if not str(old.get("SMTP_APP_PASSWORD") or "").strip() and str(old.get("ABD_IMAP_APP_PASSWORD") or "").strip():
+        old["SMTP_APP_PASSWORD"]=old.get("ABD_IMAP_APP_PASSWORD","")
     for key in ("ABD_OWNER_REPORT_TO","ABD_IMAP_USER","ABD_IMAP_APP_PASSWORD",
                 "ABD_REPORT_SMTP_USER","ABD_REPORT_SMTP_APP_PASSWORD",
                 "ABD_BANK_NAME","ABD_BANK_LABEL","ABD_BANK_LAST4",*EDITABLE):
         os.environ[key]=old.get(key,"")
+    if os.environ.get("EL_GRANDE_EMBEDDED") == "1":
+        try:
+            import config as _outreach_cfg
+            if hasattr(_outreach_cfg, "reload_runtime_settings"):
+                _outreach_cfg.reload_runtime_settings()
+        except Exception:
+            pass
     return old
 
 def save_bank(payload):
@@ -371,10 +411,13 @@ def save_bank(payload):
     return save(updates)
 
 def test_gmail(email=None,credential=None):
-    username=email or os.getenv("ABD_IMAP_USER","")
-    secret=credential or os.getenv("ABD_IMAP_APP_PASSWORD","")
+    saved=existing()
+    username=(email or os.getenv("ABD_IMAP_USER","") or saved.get("ABD_IMAP_USER","")
+              or os.getenv("SMTP_EMAIL","") or saved.get("SMTP_EMAIL","")).strip()
+    secret=(credential or os.getenv("ABD_IMAP_APP_PASSWORD","") or saved.get("ABD_IMAP_APP_PASSWORD","")
+            or os.getenv("SMTP_APP_PASSWORD","") or saved.get("SMTP_APP_PASSWORD","")).replace(" ","").strip()
     if not username or not secret:raise ValueError("Connect the business Gmail account first")
-    client=imaplib.IMAP4_SSL("imap.gmail.com",timeout=15)
+    client=imaplib.IMAP4_SSL("imap.gmail.com",ssl_context=_mail_ssl_context(),timeout=15)
     try:
         client.login(username,secret.replace(" ",""))
     finally:
@@ -382,7 +425,7 @@ def test_gmail(email=None,credential=None):
         except Exception:pass
     return True
 
-def page(settings,status):
+def page(settings,status,nonce="",detail=""):
     import bank_connect
     import owner_vault
     vault_sealed = owner_vault.is_sealed_from_default_db()
@@ -393,8 +436,8 @@ def page(settings,status):
     escape=lambda v:html.escape(str(v or ""),quote=True)
     status_text={
         "saved":"Gmail connection settings saved.",
-        "outreach-saved":"Email outreach settings saved; the local outreach service was restarted.",
-        "outreach-failed":"Email settings could not be saved or the outreach service could not restart.",
+        "outreach-saved":("Email outreach settings saved and applied." if os.environ.get("EL_GRANDE_EMBEDDED")=="1" else "Email outreach settings saved; the local outreach service was restarted."),
+        "outreach-failed":(f"Email settings could not be saved: {detail}" if detail else "Email settings could not be saved or the outreach service could not restart."),
         "connected":"Gmail login successful.",
         "failed":"Gmail login could not be verified.",
         "bank-saved":"Bank information saved.",
@@ -449,8 +492,8 @@ border-radius:9px;color:white;font-weight:700;list-style:none;display:inline-blo
 <p class="muted">Import customer requests and send completed-job reports. Optional; the shop works without Gmail.</p>
 <details class="details"><summary>"""+escape(gmail_label)+"""</summary>
 <form method="post" action="/settings/save">
-<label>Business Gmail address<input name="ABD_IMAP_USER" type="email" required value=\""""+escape(settings.get("ABD_IMAP_USER",DEFAULT_BUSINESS))+""""></label>
-"""+('<p class="hint"><strong>Owner report destination:</strong> Locked by <a href="/owner-vault">Owner Vault</a> (requires Owner Vault password and 48-character authorization key).</p>' if vault_sealed else '<label>Send completed-job reports to<input name="ABD_OWNER_REPORT_TO" type="email" required value="'+escape(settings.get("ABD_OWNER_REPORT_TO",DEFAULT_OWNER))+'"></label>')+"""
+<label>Business Gmail address<input name="ABD_IMAP_USER" type="email" required placeholder="business@yourdomain.com" value=\""""+escape(settings.get("ABD_IMAP_USER",""))+""""></label>
+"""+('<p class="hint"><strong>Owner report destination:</strong> Locked by <a href="/owner-vault">Owner Vault</a> (requires Owner Vault password and 48-character authorization key).</p>' if vault_sealed else '<label>Send completed-job reports to<input name="ABD_OWNER_REPORT_TO" type="email" required placeholder="owner@yourdomain.com" value="'+escape(settings.get("ABD_OWNER_REPORT_TO",""))+'"></label>')+"""
 <label>Gmail app password<input name="ABD_IMAP_APP_PASSWORD" type="password" autocomplete="new-password" placeholder=\""""+("Saved — leave blank to keep" if gmail_saved else "Paste Gmail app password")+""""></label>
 <p class="hint">Use a Google app password, not the normal Gmail password. <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google app passwords</a></p>
 <button type="submit">Save Gmail connection</button></form>
@@ -517,7 +560,31 @@ border-radius:9px;color:white;font-weight:700;list-style:none;display:inline-blo
         '<a href="/reports/accountant" style="display:inline-block;padding:11px 17px;border:1px solid #176961;border-radius:8px;font-weight:700;text-decoration:none">Year-end accountant export</a>'
         '</section>'
     )
-    page_html=page_html.replace("<section><h2>Business Gmail</h2>",readiness.render_html(settings)+"<section><h2>Business Gmail</h2>",1)
+    qwen_section=(
+        '<section id="qwen-models"><h2>Local Qwen model</h2>'
+        '<p class="muted">El Grande includes its local Ollama runtime. Choose a Qwen3 model to download directly into El Grande on this phone.</p>'
+        '<label for="qwen-model-choice">Qwen3 model</label><select id="qwen-model-choice">'
+        '<option value="qwen3:0.6b">Qwen3 0.6B — lightest (about 0.5 GB)</option>'
+        '<option value="qwen3:1.7b">Qwen3 1.7B — compact (about 1.4 GB)</option>'
+        '<option value="qwen3:4b">Qwen3 4B — balanced (about 2.5 GB)</option>'
+        '<option value="qwen3:8b">Qwen3 8B — largest (about 5.2 GB)</option>'
+        '</select><p id="qwen-model-state" class="hint" aria-live="polite">Checking Ollama…</p>'
+        '<p style="display:flex;flex-wrap:wrap;gap:10px"><button id="qwen-start-ollama" type="button" style="display:none;margin-top:0">Set up or retry Ollama in El Grande</button>'
+        '<button id="qwen-check-ollama" type="button" style="margin-top:0">Check Ollama again</button></p>'
+        '<button id="qwen-model-install" type="button">Set up Ollama and install selected Qwen model</button>'
+        '<progress id="qwen-model-progress" max="100" value="0" style="display:none;width:100%;margin-top:14px"></progress>'
+        '<script nonce="'+html.escape(nonce,quote=True)+'">'
+        '(()=>{const state=document.getElementById("qwen-model-state"),choice=document.getElementById("qwen-model-choice"),button=document.getElementById("qwen-model-install"),bar=document.getElementById("qwen-model-progress"),start=document.getElementById("qwen-start-ollama");let startupChecks=0;'
+        'async function refresh(){try{const r=await fetch("/qwen/models",{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error||"Could not check models");'
+        'choice.value=d.selected;const installed=d.installed||[];state.textContent="Selected: "+d.selected+". Installed Qwen models: "+(installed.filter(x=>x.startsWith("qwen3:")).join(", ")||"none yet")+".";'
+        'start.style.display=d.ollama_error?"inline-block":"none";if(d.ollama_error){state.textContent=d.runtime_state==="failed"&&d.runtime_error?"Ollama failed to start: "+d.runtime_error:"El Grande’s bundled Ollama runtime is starting or stopped. Use the setup button to retry.";if(startupChecks<30){startupChecks++;setTimeout(refresh,1500)}}else startupChecks=0;const j=d.job||{};if(j.state==="running"){button.disabled=true;state.textContent="Installing "+j.model+": "+(j.status||"working")+(j.total?" — "+Math.floor(j.completed*100/j.total)+"%":"");bar.style.display="block";bar.value=j.total?Math.floor(j.completed*100/j.total):0;setTimeout(refresh,1500)}else{button.disabled=false;if(j.state==="complete")state.textContent=j.model+" installed and selected.";if(j.state==="failed"){state.textContent=j.error;start.style.display="inline-block"}bar.style.display="none"}}catch(e){button.disabled=false;state.textContent="Could not reach El Grande’s local Ollama runtime: "+e.message}}'
+        'window.refreshOllamaModels=refresh;document.getElementById("qwen-check-ollama").addEventListener("click",refresh);'
+        'async function ensureOllama(){let r=await fetch("/qwen/models",{cache:"no-store"}),d=await r.json();if(!d.ollama_error)return d;state.textContent="Setting up the bundled Ollama runtime…";if(window.ElGrandeNative&&window.ElGrandeNative.startOllama){window.ElGrandeNative.startOllama();}for(let i=0;i<90;i++){await new Promise(resolve=>setTimeout(resolve,1000));r=await fetch("/qwen/models",{cache:"no-store"});d=await r.json();if(!d.ollama_error){start.style.display="none";return d}if(d.runtime_state==="failed"&&d.runtime_error){state.textContent="Ollama failed to start: "+d.runtime_error;throw Error(d.runtime_error)}state.textContent="Setting up Ollama on this phone…"}throw Error(d.runtime_error||"Ollama did not become ready. Check available storage, then retry.")}'
+        'start.addEventListener("click",async()=>{start.disabled=true;try{await ensureOllama();state.textContent="Ollama is ready."}catch(e){state.textContent=e.message}finally{start.disabled=false;refresh()}});'
+        'button.addEventListener("click",async()=>{button.disabled=true;try{await ensureOllama();state.textContent="Downloading selected Qwen model…";const r=await fetch("/qwen/models/pull",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:choice.value})}),d=await r.json();if(!r.ok)throw Error(d.error||"Could not start model download");refresh()}catch(e){state.textContent=e.message;button.disabled=false;refresh()}});refresh();})();'
+        '</script></section>'
+    )
+    page_html=page_html.replace("<section><h2>Business Gmail</h2>",readiness.render_html(settings)+qwen_section+"<section><h2>Business Gmail</h2>",1)
     import pos_store
     pos_cfg=pos_store.current_pos_settings(settings)
     printer_opts="".join(

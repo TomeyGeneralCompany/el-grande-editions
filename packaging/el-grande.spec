@@ -54,6 +54,7 @@ for path in sorted(outreach_dir.rglob("*")):
 # Include tzdata & reportlab data files so ZoneInfo and PDF generation work offline everywhere
 datas += collect_data_files("tzdata")
 datas += collect_data_files("reportlab")
+datas += collect_data_files("certifi")
 
 hiddenimports = sorted(set(
     [
@@ -195,8 +196,8 @@ if sys.platform == "darwin":
         bundle_identifier="com.tomeygeneral.elgrande",
         info_plist={
             "CFBundleDisplayName": "El Grande",
-            "CFBundleShortVersionString": "0.18.29",
-            "CFBundleVersion": "0.18.29",
+            "CFBundleShortVersionString": "0.18.30",
+            "CFBundleVersion": "0.18.30",
             "NSHighResolutionCapable": True,
             "LSUIElement": False,
         },

@@ -265,7 +265,7 @@ def _verify_imap_inbox(
     """Verify IMAP inbox login and optionally confirm the test message arrived."""
     host = str(os.environ.get("IMAP_HOST") or IMAP.get("host") or "imap.gmail.com").strip()
     port = int(os.environ.get("IMAP_PORT") or IMAP.get("port") or 993)
-    client = imaplib.IMAP4_SSL(host, port, timeout=15)
+    client = imaplib.IMAP4_SSL(host, port, ssl_context=mailer._ssl_context(), timeout=15)
     try:
         client.login(email_addr, app_password.replace(" ", ""))
         status, count_data = client.select("INBOX", readonly=True)

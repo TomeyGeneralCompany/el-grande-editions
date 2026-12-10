@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-from config import LLM, OUTREACH_IDENTITY, OUTREACH_OFFER, OUTREACH_TEMPLATE
+from config import LLM, OUTREACH_IDENTITY, OUTREACH_OFFER, OUTREACH_TEMPLATE, SMTP
 
 
 def _ensure_controller_client_path() -> None:
@@ -31,6 +31,14 @@ from controller_client import ControllerUnavailable, complete_json
 from core.logbook import get_logger
 
 log = get_logger(__name__)
+
+
+def _sender_contact_email() -> str:
+    """Use the explicit public contact address, or the configured sending mailbox."""
+    return (
+        str(OUTREACH_IDENTITY.get("email") or "").strip()
+        or str(SMTP.get("email") or "").strip()
+    )
 
 _EMAIL_RE = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
 _URL_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
@@ -217,7 +225,7 @@ def _template_section(section: str, lead: dict, service: dict | None = None) -> 
 
     if section == "invitation":
         phone = str(OUTREACH_IDENTITY.get("phone") or "").strip()
-        email = str(OUTREACH_IDENTITY.get("email") or "").strip()
+        email = _sender_contact_email()
         website = _website_url()
         if custom:
             text_tpl = custom
@@ -257,7 +265,7 @@ def _template_section(section: str, lead: dict, service: dict | None = None) -> 
 
     if section == "closing":
         phone = str(OUTREACH_IDENTITY.get("phone") or "").strip()
-        email = str(OUTREACH_IDENTITY.get("email") or "").strip()
+        email = _sender_contact_email()
         website = _website_url()
         if custom:
             mapping = {
@@ -502,7 +510,7 @@ def _section_gate_errors(section: str, text: str, *, lead: dict,
         return []
     if section in ("invitation", "closing"):
         # Fixed template sections may include the exact configured contact details or identity.
-        for contact in (str(OUTREACH_IDENTITY.get("email") or "").strip(),
+        for contact in (_sender_contact_email(),
                         str(OUTREACH_IDENTITY.get("phone") or "").strip(),
                         _website_url(),
                         str(OUTREACH_IDENTITY.get("website") or "").strip(),
@@ -671,7 +679,7 @@ def _section_gate_errors(section: str, text: str, *, lead: dict,
             if "contact us" not in lower or not ("more information" in lower or "quote" in lower):
                 errors.append("must invite the reader to request information or a quote")
         for label, contact in (
-            ("email", str(OUTREACH_IDENTITY.get("email") or "").strip()),
+            ("email", _sender_contact_email()),
             ("website", _website_url()),
         ):
             if (not custom_tpl or f"{{{label}}}" in custom_tpl) and (not contact or contact.lower() not in lower):
@@ -895,6 +903,15 @@ def validate_saved_draft(lead: dict, payload: dict, site_text: str) -> bool:
 
 def compose_emails(lead: dict, site_text: str, diagnostics: dict | None = None) -> str | None:
     """Return a three-step sequence only after every controller gate passes."""
+    # Settings are stored in desk.env by the shop desk. Refresh that source of
+    # truth at the point of use so an already-running Android/local process
+    # cannot keep a stale empty sender email after the UI says it is saved.
+    if not str(OUTREACH_IDENTITY.get("email") or "").strip():
+        try:
+            from config import reload_runtime_settings
+            reload_runtime_settings()
+        except (ImportError, OSError, ValueError):
+            pass
     if diagnostics is not None:
         diagnostics.clear()
     research = _make_research(lead, site_text)
@@ -907,7 +924,7 @@ def compose_emails(lead: dict, site_text: str, diagnostics: dict | None = None) 
         return None
     missing_contact = [
         label for label, value in (
-            ("business email", OUTREACH_IDENTITY.get("email")),
+            ("business email", _sender_contact_email()),
             ("business website", OUTREACH_IDENTITY.get("website")),
         ) if not str(value or "").strip()
     ]

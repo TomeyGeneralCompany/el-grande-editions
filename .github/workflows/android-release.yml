@@ -1,0 +1,95 @@
+name: Publish signed El Grande Android APK
+
+on:
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure preinstalled Android SDK
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Stage pinned Android Ollama runtime
+        run: bash android/fetch-ollama-runtime.sh
+      - name: Check Python syntax
+        run: python -m compileall -q integrations/all_by_devoll android/app/src/main/python
+      - name: Prepare Android signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.EL_GRANDE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.EL_GRANDE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EL_GRANDE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.EL_GRANDE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/el-grande-release.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+            keytool -list -keystore "$KS" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null
+            echo "Using persistent El Grande release signing keystore (supports in-place Android updates)."
+            echo "EL_GRANDE_STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS" \
+              -storepass elgrande2026 \
+              -alias elgrande \
+              -keypass elgrande2026 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=El Grande, OU=Tomey General Company, O=Tomey General Company LLC, L=Manistee, ST=MI, C=US"
+            echo "EL_GRANDE_STORE_PASSWORD=elgrande2026" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_ALIAS=elgrande" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_PASS=elgrande2026" >> "$GITHUB_ENV"
+          fi
+          chmod 600 "$KS"
+          echo "EL_GRANDE_KEYSTORE=$KS" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          EL_GRANDE_KEY_PASSWORD: ${{ env.EL_GRANDE_KEY_PASS }}
+        run: |
+          gradle --no-daemon :app:assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+      - name: Verify bundled Ollama native libraries and manifest flags
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libollama\.so$'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libc\+\+_shared\.so$'
+          AAPT2="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/aapt2"
+          "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml | grep -qE 'extractNativeLibs.*(true|0xffffffff)'
+          "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml | grep -q 'foregroundServiceType'
+          echo "Verified signed release APK: libollama.so, libc++_shared.so, extractNativeLibs=true, and foregroundServiceType present."
+      - name: Publish direct-download Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME#android-}"
+          cp android/app/build/outputs/apk/release/app-release.apk "El-Grande-Android-${VER}.apk"
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            "El-Grande-Android-${VER}.apk" \
+            android/app/build/outputs/apk/release/app-release.apk \
+            --title "El Grande Android $VER (Commercial)" \
+            --notes "Commercial Android APK by Tomey General Company LLC with Gumroad / ELG1 license activation, bundled ARM64 Ollama 0.6.7 runtime (RAM-tuned for 4B & 1.7B Qwen3), local Job Desk, Outreach, and permanent in-place update signing."

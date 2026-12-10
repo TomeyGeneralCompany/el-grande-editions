@@ -39,7 +39,7 @@ def verify_imap_inbox(
     """Log into the IMAP inbox and optionally confirm the delivered test email arrived."""
     if wait_seconds > 0 and expect_subject:
         time.sleep(wait_seconds)
-    client = imaplib.IMAP4_SSL(host, port, timeout=20)
+    client = imaplib.IMAP4_SSL(host, port, ssl_context=mailer._ssl_context(), timeout=20)
     try:
         client.login(email_addr, app_password.replace(" ", ""))
         status, count_data = client.select("INBOX", readonly=True)

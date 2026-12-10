@@ -245,17 +245,19 @@ def prepare_pending_leads(conn, *, batch_limit: int | None = None,
 
 
 def main() -> int:
+    _placeholder = IDENTITY_IS_PLACEHOLDER
     if os.environ.get("EL_GRANDE_EMBEDDED") == "1":
         import config as _cfg
         if hasattr(_cfg, "reload_runtime_settings"):
             _cfg.reload_runtime_settings()
+        _placeholder = bool(getattr(_cfg, "IDENTITY_IS_PLACEHOLDER", _placeholder))
     if os.environ.get("OUTREACH_AUTOSEND_ENABLED", "0") != "1":
         log.info("Automatic email sending is paused in El Grande settings.")
         return 0
     if SEQUENCE["dry_run"]:
         log.error("Automatic email sending is disabled by the code-level send gate.")
         return 2
-    if IDENTITY_IS_PLACEHOLDER:
+    if _placeholder:
         log.error("Automatic email sending refused: configure sender identity in Settings first.")
         return 2
 
