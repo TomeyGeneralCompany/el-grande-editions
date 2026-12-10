@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 Python.getInstance().getModule("mobile_server")
-                        .callAttr("start", getFilesDir().getAbsolutePath(), session);
+                        .callAttr("start", getFilesDir().getAbsolutePath(), session, BuildConfig.EL_GRANDE_EDITION);
                 pollReady(0, loading);
             } catch (Exception error) {
                 ui.post(() -> new AlertDialog.Builder(this)
@@ -211,7 +211,7 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Close", (d, w) -> finish()).show());
             return;
         }
-        if (localServiceReady(8765, "/health", true) && localServiceReady(5050, "/", false)) {
+        if (localServiceReady(8765, "/health", true) && localServiceReady(5050, "/health", false)) {
             ui.post(() -> {
                 loading.setVisibility(View.GONE);
                 web.loadUrl(ROOT + "/");

@@ -1,0 +1,330 @@
+name: WALT Standalone Edition Releases (All 5 $39 Products)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'LICENSE'
+      - 'packaging/**'
+      - 'integrations/all_by_devoll/**'
+      - 'outreach/**'
+      - 'android/**'
+      - '.github/workflows/build-all-editions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION: "0.18.33"
+
+jobs:
+  build-windows-editions:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller pillow reportlab tzdata -r outreach/requirements.txt
+      - name: Generate WALT icons
+        run: python packaging/make_icons.py
+      - name: Build, smoke-test & package all 5 standalone Windows editions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $cand = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $cand) { $isccPath = $cand } else { choco install innosetup -y; $isccPath = $cand }
+          } else {
+            $isccPath = $iscc.Source
+          }
+
+          $editions = @(
+            @{ sku="outreach";    label="WALT Outreach";    slug="WALT-Outreach";    guid="8E7B9C1A-54F2-4D3E-9A1C-70E6A8F1D205"; runKey="WALTOutreach" },
+            @{ sku="dialer";      label="WALT Dialer";      slug="WALT-Dialer";      guid="8E7B9C1A-54F2-4D3E-9A1C-70E6A8F1D206"; runKey="WALTDialer" },
+            @{ sku="pos";         label="WALT POS";         slug="WALT-POS";         guid="8E7B9C1A-54F2-4D3E-9A1C-70E6A8F1D207"; runKey="WALTPOS" },
+            @{ sku="shop_desk";   label="WALT Shop Desk";   slug="WALT-Shop-Desk";   guid="8E7B9C1A-54F2-4D3E-9A1C-70E6A8F1D208"; runKey="WALTShopDesk" },
+            @{ sku="bank_ledger"; label="WALT Bank Ledger"; slug="WALT-Bank-Ledger"; guid="8E7B9C1A-54F2-4D3E-9A1C-70E6A8F1D209"; runKey="WALTBankLedger" }
+          )
+
+          foreach ($ed in $editions) {
+            $sku = $ed.sku
+            $label = $ed.label
+            $slug = $ed.slug
+            Write-Host "=== Building Windows edition: $sku ($label) ==="
+            $env:EL_GRANDE_EDITION = $sku
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue dist\ElGrande, build\el-grande
+            python -m PyInstaller packaging/el-grande.spec --noconfirm --clean
+            if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed for $sku" }
+
+            python packaging/verify_edition_guards.py --check-edition-env build\edition.env $sku
+            if ($LASTEXITCODE -ne 0) { throw "edition.env verification failed for $sku" }
+
+            python packaging/smoke_desktop.py dist\ElGrande\ElGrande.exe --no-browser
+            if ($LASTEXITCODE -ne 0) { throw "smoke_desktop failed for $sku" }
+
+            New-Item -ItemType Directory -Force -Path "artifacts\$sku" | Out-Null
+            & $isccPath `
+              "/DEditionLabel=$label" `
+              "/DEditionSlug=$slug" `
+              "/DEditionGuid=$($ed.guid)" `
+              "/DEditionRunKey=$($ed.runKey)" `
+              "/DMyAppVersion=$env:APP_VERSION" `
+              packaging\windows\el-grande.iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC failed for $sku" }
+
+            Move-Item -Force "artifacts\$slug-Windows-v$env:APP_VERSION-Setup.exe" "artifacts\$sku\$slug-Windows-v$env:APP_VERSION-Setup.exe"
+            Copy-Item -Force build\edition.env dist\ElGrande\edition.env
+            Compress-Archive -Path dist\ElGrande\* -DestinationPath "artifacts\$sku\$slug-Windows-v$env:APP_VERSION-Portable.zip" -Force
+          }
+          Get-ChildItem -Recurse artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editions-windows
+          path: artifacts/
+
+  build-macos-editions:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies & PyInstaller
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pyinstaller pillow reportlab tzdata -r outreach/requirements.txt
+      - name: Generate WALT macOS icons
+        run: python3 packaging/make_icons.py
+      - name: Build, smoke-test & package all 5 standalone macOS editions
+        run: |
+          set -euo pipefail
+          for entry in \
+            "outreach|WALT Outreach|WALT-Outreach" \
+            "dialer|WALT Dialer|WALT-Dialer" \
+            "pos|WALT POS|WALT-POS" \
+            "shop_desk|WALT Shop Desk|WALT-Shop-Desk" \
+            "bank_ledger|WALT Bank Ledger|WALT-Bank-Ledger"
+          do
+            IFS='|' read -r sku label slug <<< "$entry"
+            echo "=== Building macOS edition: ${sku} (${label}) ==="
+            rm -rf dist build/el-grande build/dmg-stage
+            EL_GRANDE_EDITION="${sku}" python3 -m PyInstaller packaging/el-grande.spec --noconfirm --clean
+            python3 packaging/verify_edition_guards.py --check-edition-env build/edition.env "${sku}"
+            python3 packaging/smoke_desktop.py "dist/${label}.app/Contents/MacOS/ElGrande" --no-browser
+            mkdir -p "artifacts/${sku}" build/dmg-stage
+            cp -R "dist/${label}.app" build/dmg-stage/
+            ln -s /Applications build/dmg-stage/Applications
+            hdiutil create -volname "${label} v${APP_VERSION}" \
+              -srcfolder build/dmg-stage \
+              -ov -format UDZO \
+              "artifacts/${sku}/${slug}-macOS-v${APP_VERSION}.dmg"
+          done
+          ls -lh artifacts/*/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editions-macos
+          path: artifacts/
+
+  build-chromeos-linux-editions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pillow reportlab tzdata -r outreach/requirements.txt
+      - name: Verify all 6 commercial edition guards, licensing, covenant & isolation
+        run: |
+          python3 -m compileall -q integrations/all_by_devoll outreach packaging android/app/src/main/python
+          python3 packaging/verify_edition_guards.py
+          python3 -m unittest discover -s integrations/all_by_devoll -p 'test_*.py' -v
+          PYTHONPATH=outreach:integrations/all_by_devoll python3 -m unittest discover -s outreach/tests -p 'test_*.py' -v
+      - name: Build & verify ChromeOS + Linux .deb packages for all 5 standalone editions
+        run: |
+          set -euo pipefail
+          python3 packaging/make_icons.py
+          for entry in \
+            "outreach|WALT-Outreach" \
+            "dialer|WALT-Dialer" \
+            "pos|WALT-POS" \
+            "shop_desk|WALT-Shop-Desk" \
+            "bank_ledger|WALT-Bank-Ledger"
+          do
+            IFS='|' read -r sku slug <<< "$entry"
+            echo "=== Building ChromeOS & Linux .debs: ${sku} ==="
+            bash packaging/build-chromeos-deb.sh "${APP_VERSION}" "${sku}"
+            bash packaging/build-deb.sh "${APP_VERSION}" "${sku}"
+            CROS_DEB="artifacts/${slug}-ChromeOS-v${APP_VERSION}.deb"
+            LIN_DEB="artifacts/${slug}-Linux-v${APP_VERSION}_all.deb"
+            python3 packaging/verify_edition_guards.py --check-deb "${CROS_DEB}" "${sku}"
+            python3 packaging/verify_edition_guards.py --check-deb "${LIN_DEB}" "${sku}"
+            mkdir -p "artifacts/${sku}"
+            mv "${CROS_DEB}" "artifacts/${sku}/"
+            mv "${LIN_DEB}" "artifacts/${sku}/"
+          done
+          ls -lh artifacts/*/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editions-chromeos-linux
+          path: artifacts/
+
+  build-android-editions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure preinstalled Android SDK
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Stage pinned Android Ollama runtime
+        run: bash android/fetch-ollama-runtime.sh
+      - name: Prepare permanent Android signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.EL_GRANDE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.EL_GRANDE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EL_GRANDE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.EL_GRANDE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/el-grande-release.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+            keytool -list -keystore "$KS" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null
+            echo "EL_GRANDE_STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS" \
+              -storepass elgrande2026 \
+              -alias elgrande \
+              -keypass elgrande2026 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=WALT, OU=Tomey General Company, O=Tomey General Company LLC, L=Manistee, ST=MI, C=US"
+            echo "EL_GRANDE_STORE_PASSWORD=elgrande2026" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_ALIAS=elgrande" >> "$GITHUB_ENV"
+            echo "EL_GRANDE_KEY_PASS=elgrande2026" >> "$GITHUB_ENV"
+          fi
+          chmod 600 "$KS"
+          echo "EL_GRANDE_KEYSTORE=$KS" >> "$GITHUB_ENV"
+      - name: Build & verify signed Android APKs for all 5 standalone editions
+        env:
+          EL_GRANDE_KEY_PASSWORD: ${{ env.EL_GRANDE_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          AAPT2="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/aapt2"
+          for entry in \
+            "outreach|WALT-Outreach|com.tomeygeneral.elgrande.outreach|WALT Outreach" \
+            "dialer|WALT-Dialer|com.tomeygeneral.elgrande.dialer|WALT Dialer" \
+            "pos|WALT-POS|com.tomeygeneral.elgrande.pos|WALT POS" \
+            "shop_desk|WALT-Shop-Desk|com.tomeygeneral.elgrande.shopdesk|WALT Shop Desk" \
+            "bank_ledger|WALT-Bank-Ledger|com.tomeygeneral.elgrande.bankledger|WALT Bank Ledger"
+          do
+            IFS='|' read -r sku slug app_id label <<< "$entry"
+            echo "=== Building signed Android APK: ${sku} (${app_id}) ==="
+            (cd android && EL_GRANDE_EDITION="${sku}" gradle --no-daemon :app:clean :app:assembleRelease)
+            APK="android/app/build/outputs/apk/release/app-release.apk"
+            test -s "$APK"
+            unzip -l "$APK" | grep -qE 'lib/arm64-v8a/libollama\.so$'
+            unzip -l "$APK" | grep -qE 'lib/arm64-v8a/libc\+\+_shared\.so$'
+            BADGING=$("$AAPT2" dump badging "$APK")
+            echo "$BADGING" | grep -q "package: name='${app_id}'"
+            echo "$BADGING" | grep -q "application-label:'${label}'"
+            "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml | grep -qE 'extractNativeLibs.*(true|0xffffffff)'
+            "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml | grep -q 'foregroundServiceType'
+            mkdir -p "artifacts/${sku}"
+            cp "$APK" "artifacts/${sku}/${slug}-Android-v${APP_VERSION}.apk"
+            echo "VERIFIED APK: ${slug}-Android-v${APP_VERSION}.apk (${app_id}, ${label})"
+          done
+          ls -lh artifacts/*/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editions-android
+          path: artifacts/
+
+  publish-edition-releases:
+    needs:
+      - build-windows-editions
+      - build-macos-editions
+      - build-chromeos-linux-editions
+      - build-android-editions
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-editions
+          merge-multiple: true
+      - name: Publish 5 separate standalone commercial GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for entry in \
+            "outreach|outreach|WALT-Outreach|WALT Lead Finder & AI Cold Emailer|Local lead discovery, verified email extraction, Qwen AI drafting, and 15-minute Autopilot campaigns." \
+            "dialer|dialer|WALT-Dialer|WALT Local Power Dialer|Twilio prospect-first power dialer with whisper screening, daily caps, and call-window rules." \
+            "pos|pos|WALT-POS|WALT Offline POS & Checkout|Offline-first register, barcode catalog, cash drawer kick, PDF invoices, and Stripe/Square/PayPal links." \
+            "shop_desk|shop-desk|WALT-Shop-Desk|WALT Trades Shop Desk & Auto-Reminders|Work orders, quotes, parts auto-reorder, recurring plans, and automated appointment/overdue reminders." \
+            "bank_ledger|bank-ledger|WALT-Bank-Ledger|WALT Local Bank Ledger & Tax Export|Plaid read-only bank import, SQLite cashbook, safe cash count, Owner Vault, and accountant tax export."
+          do
+            IFS='|' read -r sku tag_slug file_slug title summary <<< "$entry"
+            TAG="v${APP_VERSION}-${tag_slug}"
+            DIR="release-editions/${sku}"
+            (cd "$DIR" && sha256sum * > SHA256SUMS.txt)
+            ls -lh "$DIR"
+            NOTES_FILE=$(mktemp)
+            {
+              echo "**${title} v${APP_VERSION}** — Standalone Commercial Edition (\$39 one-time, zero subscription) by **Tomey General Company LLC**."
+              echo ""
+              echo "${summary}"
+              echo ""
+              echo "### Separate Downloads (Ready for Gumroad Upload)"
+              echo "- **Windows Installer:** \`${file_slug}-Windows-v${APP_VERSION}-Setup.exe\`"
+              echo "- **Windows Portable ZIP:** \`${file_slug}-Windows-v${APP_VERSION}-Portable.zip\`"
+              echo "- **macOS DMG:** \`${file_slug}-macOS-v${APP_VERSION}.dmg\`"
+              echo "- **ChromeOS Chromebook (.deb):** \`${file_slug}-ChromeOS-v${APP_VERSION}.deb\`"
+              echo "- **Linux / Zorin OS (.deb):** \`${file_slug}-Linux-v${APP_VERSION}_all.deb\`"
+              echo "- **Android Phone APK (Signed):** \`${file_slug}-Android-v${APP_VERSION}.apk\`"
+              echo ""
+              echo "### Verified Commercial Guards"
+              echo "- Hardware-bound one-time licensing (\`EL_GRANDE_REQUIRE_LICENSE=1\`) baked into every installer."
+              echo "- Server-side edition gating enforced on all Desk & Outreach routes; upgrading to the \$119 Complete Suite unlocks all 5 modules in-place with zero reinstall."
+              echo "- Embedded Scripture Covenant Dead Man's Switch and anti-tamper Ed25519 signature verification passed."
+            } > "$NOTES_FILE"
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$DIR"/* --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "${title} v${APP_VERSION} (\$39 Standalone)" --notes-file "$NOTES_FILE" --latest=false
+            else
+              gh release create "$TAG" "$DIR"/* \
+                --repo "$GITHUB_REPOSITORY" \
+                --title "${title} v${APP_VERSION} (\$39 Standalone)" \
+                --notes-file "$NOTES_FILE" \
+                --latest=false
+            fi
+            rm -f "$NOTES_FILE"
+          done

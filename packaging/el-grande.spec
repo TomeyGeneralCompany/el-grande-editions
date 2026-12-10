@@ -188,16 +188,28 @@ coll = COLLECT(
     name="ElGrande",
 )
 
+_MAC_EDITION_META = {
+    "suite": ("WALT", "com.tomeygeneral.elgrande"),
+    "outreach": ("WALT Outreach", "com.tomeygeneral.elgrande.outreach"),
+    "dialer": ("WALT Dialer", "com.tomeygeneral.elgrande.dialer"),
+    "pos": ("WALT POS", "com.tomeygeneral.elgrande.pos"),
+    "shop_desk": ("WALT Shop Desk", "com.tomeygeneral.elgrande.shopdesk"),
+    "bank_ledger": ("WALT Bank Ledger", "com.tomeygeneral.elgrande.bankledger"),
+}
+_mac_label, _mac_bundle_id = _MAC_EDITION_META.get(
+    _build_spec.sku, ("WALT", "com.tomeygeneral.elgrande")
+)
+
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
-        name="WALT.app",
+        name=f"{_mac_label}.app",
         icon=icon_file,
-        bundle_identifier="com.tomeygeneral.elgrande",
+        bundle_identifier=_mac_bundle_id,
         info_plist={
-            "CFBundleDisplayName": "WALT",
-            "CFBundleShortVersionString": "0.18.32",
-            "CFBundleVersion": "0.18.32",
+            "CFBundleDisplayName": _mac_label,
+            "CFBundleShortVersionString": "0.18.33",
+            "CFBundleVersion": "0.18.33",
             "NSHighResolutionCapable": True,
             "LSUIElement": False,
         },

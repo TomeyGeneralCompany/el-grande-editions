@@ -3,16 +3,35 @@ plugins {
     id 'com.chaquo.python'
 }
 
+def editionSku = (System.getenv('EL_GRANDE_EDITION') ?: 'suite').trim().toLowerCase()
+def editionCatalog = [
+    suite:       [appId: 'com.tomeygeneral.elgrande',            label: 'WALT'],
+    outreach:    [appId: 'com.tomeygeneral.elgrande.outreach',   label: 'WALT Outreach'],
+    dialer:      [appId: 'com.tomeygeneral.elgrande.dialer',     label: 'WALT Dialer'],
+    pos:         [appId: 'com.tomeygeneral.elgrande.pos',        label: 'WALT POS'],
+    shop_desk:   [appId: 'com.tomeygeneral.elgrande.shopdesk',   label: 'WALT Shop Desk'],
+    bank_ledger: [appId: 'com.tomeygeneral.elgrande.bankledger', label: 'WALT Bank Ledger'],
+]
+if (!editionCatalog.containsKey(editionSku)) {
+    throw new GradleException("Unknown EL_GRANDE_EDITION='${editionSku}'. Expected one of: ${editionCatalog.keySet().join(', ')}")
+}
+def editionMeta = editionCatalog[editionSku]
+
 android {
     namespace 'com.tomeygeneral.elgrande'
     compileSdk 35
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
-        applicationId 'com.tomeygeneral.elgrande'
+        applicationId editionMeta.appId
         minSdk 24
         targetSdk 35
-        versionCode 180320
-        versionName '0.18.32'
+        versionCode 180330
+        versionName '0.18.33'
         ndk { abiFilters 'arm64-v8a' }
+        buildConfigField "String", "EL_GRANDE_EDITION", "\"${editionSku}\""
+        manifestPlaceholders = [appLabel: editionMeta.label]
     }
     signingConfigs {
         websiteRelease {

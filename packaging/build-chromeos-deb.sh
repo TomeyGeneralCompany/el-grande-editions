@@ -5,10 +5,19 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-VERS="${1:-0.18.32}"
+VERS="${1:-0.18.33}"
 EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
-PKG="$ROOT/build/el-grande-chromeos-package"
+PKG="$ROOT/build/el-grande-chromeos-package-${EDITION}"
+
+case "$EDITION" in
+    outreach)    SLUG="WALT-Outreach";    APP_LABEL="WALT Outreach";    PKG_NAME="walt-outreach-chromeos" ;;
+    dialer)      SLUG="WALT-Dialer";      APP_LABEL="WALT Dialer";      PKG_NAME="walt-dialer-chromeos" ;;
+    pos)         SLUG="WALT-POS";         APP_LABEL="WALT POS";         PKG_NAME="walt-pos-chromeos" ;;
+    shop_desk)   SLUG="WALT-Shop-Desk";   APP_LABEL="WALT Shop Desk";   PKG_NAME="walt-shop-desk-chromeos" ;;
+    bank_ledger) SLUG="WALT-Bank-Ledger"; APP_LABEL="WALT Bank Ledger"; PKG_NAME="walt-bank-ledger-chromeos" ;;
+    suite|*)     EDITION="suite"; SLUG="WALT"; APP_LABEL="WALT"; PKG_NAME="el-grande-chromeos" ;;
+esac
 
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" \
@@ -38,7 +47,7 @@ else
     cp -a integrations/all_by_devoll/brand/walt.png "$PKG/usr/share/icons/hicolor/256x256/apps/el-grande.png"
 fi
 
-python3 - "$EDITION" "$PKG/opt/el-grande-chromeos/edition.env" <<'PY'
+python3 - "$EDITION" "$PKG/opt/el-grande-chromeos/edition.env" <<'EMBED_PY'
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path("integrations/all_by_devoll").resolve()))
@@ -46,14 +55,14 @@ import editions
 sku = sys.argv[1].strip().lower() or "suite"
 spec = editions.EDITIONS.get(sku, editions.EDITIONS["suite"])
 lines = [
-    f"# El Grande ChromeOS Edition Profile — {spec.name}",
+    f"# WALT ChromeOS Edition Profile — {spec.name}",
     f"EL_GRANDE_EDITION={spec.sku}",
     "EL_GRANDE_REQUIRE_LICENSE=1",
 ]
 for k, v in sorted(editions.default_env_for_edition(spec.modules).items()):
     lines.append(f"{k}={v}")
 Path(sys.argv[2]).write_text("\n".join(lines) + "\n", encoding="utf-8")
-PY
+EMBED_PY
 chmod 644 "$PKG/opt/el-grande-chromeos/edition.env"
 
 cat >"$PKG/usr/local/bin/el-grande-chromeos" <<EOF
@@ -64,10 +73,10 @@ exec python3 /opt/el-grande-chromeos/packaging/el_grande_desktop.py "\$@"
 EOF
 chmod 755 "$PKG/usr/local/bin/el-grande-chromeos"
 
-cat >"$PKG/usr/share/applications/el-grande-chromeos.desktop" <<'DESKTOP'
+cat >"$PKG/usr/share/applications/el-grande-chromeos.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=WALT
+Name=${APP_LABEL}
 Comment=Workflows, Accounting, Ledger & Ticketing (Tomey General Company LLC)
 Exec=/usr/local/bin/el-grande-chromeos
 Icon=el-grande
@@ -76,20 +85,21 @@ Categories=Office;Business;
 StartupNotify=true
 DESKTOP
 
-install -D -m 0644 LICENSE "$PKG/usr/share/doc/el-grande-chromeos/copyright"
+install -D -m 0644 LICENSE "$PKG/usr/share/doc/${PKG_NAME}/copyright"
 
 cat >"$PKG/DEBIAN/control" <<EOF
-Package: el-grande-chromeos
-Version: $VERS
+Package: ${PKG_NAME}
+Version: ${VERS}
 Section: office
 Priority: optional
 Architecture: all
 Maintainer: Tomey General Company <noreply@github.com>
 Depends: python3 (>= 3.10), python3-tk, python3-reportlab, python3-flask, python3-httpx, python3-dnspython, python3-dotenv
-Description: WALT (Workflows, Accounting, Ledger & Ticketing) for ChromeOS
- Self-contained local operations, POS, invoicing, prospects, and 15-minute
- Autopilot outreach workspace for Chromebooks (no systemd required).
+Description: ${APP_LABEL} (Workflows, Accounting, Ledger & Ticketing) for ChromeOS
+ Self-contained local commercial edition (${EDITION}) by Tomey General Company LLC
+ for Chromebooks (no systemd required).
 EOF
 
-dpkg-deb --root-owner-group --build "$PKG" "$OUT/WALT-ChromeOS-v${VERS}.deb"
-echo "ChromeOS Package: $OUT/WALT-ChromeOS-v${VERS}.deb"
+OUT_DEB="$OUT/${SLUG}-ChromeOS-v${VERS}.deb"
+dpkg-deb --root-owner-group --build "$PKG" "$OUT_DEB"
+echo "ChromeOS Package: $OUT_DEB"

@@ -62,8 +62,12 @@ def main() -> int:
                 "http://127.0.0.1:8765/health",
                 "http://127.0.0.1:8765/ready",
                 "http://127.0.0.1:8765/brand/tomey.png",
+                "http://127.0.0.1:8765/brand/walt.png",
+                "http://127.0.0.1:8765/brand/tomey-seal.png",
                 "http://127.0.0.1:5050/health",
                 "http://127.0.0.1:5050/brand/logo.png",
+                "http://127.0.0.1:5050/brand/walt.png",
+                "http://127.0.0.1:5050/brand/tomey-seal.png",
             ):
                 status, body = _fetch(url, timeout=10.0)
                 assert status == 200 and len(body) > 0, f"Bad response from {url}: {status}"

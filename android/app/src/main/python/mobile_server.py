@@ -101,7 +101,7 @@ def _android_invoice_adapter(home):
     sys.modules["invoice_pdf"] = module
 
 
-def start(home, token):
+def start(home, token, edition="suite"):
     global _server_started
     if _server_started:
         return "running"
@@ -118,7 +118,9 @@ def start(home, token):
     os.environ["OUTLEAD_HOME"] = str(outreach_home)
     os.environ["OUTLEAD_ENV_FILE"] = str(env_file)
     os.environ["OUTREACH_WEBUI_DIR"] = str(outreach_home / "webui")
+    clean_edition = str(edition or "suite").strip().lower() or "suite"
     os.environ["EL_GRANDE_EMBEDDED"] = "1"
+    os.environ["EL_GRANDE_EDITION"] = clean_edition
     os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
     os.environ["PORT"] = "5050"
 
@@ -126,6 +128,8 @@ def start(home, token):
     os.environ["EL_GRANDE_CA_BUNDLE"] = str(ca_bundle)
     _configure_android_ca_bundle(ca_bundle)
     _load_saved_desk_env(env_file)
+    # Commercial APK invariant: saved desk.env can never disable licensing or spoof edition
+    os.environ["EL_GRANDE_EDITION"] = clean_edition
     os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
 
     # Restore the local Qwen controller on Android. The Android activity starts

@@ -457,7 +457,7 @@ def page_shell(content):
         f"<a href=\"{esc(brand_href)}\" class=\"sidebar-brand\" aria-label=\"WALT by Tomey General Company LLC\">\n"
         + logo_img + "</a>\n"
         "<div class=\"sidebar-links\">\n" + nav_html + "\n</div>\n"
-        "<div class=\"sidebar-bottom\"><strong>● System status</strong><div>WALT v0.18.32</div>\n"
+        "<div class=\"sidebar-bottom\"><strong>● System status</strong><div>WALT v0.18.33</div>\n"
         "<a href=\"/health\">View connection status</a>" + upgrade_html + "</div>\n"
         "</aside>\n"
         "<div class=\"dashboard-workspace\">\n"
