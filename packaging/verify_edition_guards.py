@@ -131,6 +131,7 @@ def run_full_guard_suite() -> None:
         old_env = dict(os.environ)
         try:
             os.environ["HOME"] = str(tmp)
+            os.environ["EL_GRANDE_LICENSE_FILE"] = str(tmp / ".config" / "el-grande" / "license.key")
             os.environ["EL_GRANDE_REQUIRE_LICENSE"] = "1"
             os.environ["EL_GRANDE_VENDOR_PUBKEY_HEX"] = pub_hex
             os.environ["OUTLEAD_HOME"] = str(tmp / "outreach")
