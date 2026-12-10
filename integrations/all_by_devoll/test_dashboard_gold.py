@@ -27,7 +27,7 @@ class DashboardGoldTests(unittest.TestCase):
         return desk.render_dashboard()
     def test_two_real_logos_are_bundled_pngs(self):
         root=Path(shop_ui.__file__).parent/"brand"
-        for name in ("tomey.png",):
+        for name in ("walt.png", "tomey.png"):
             raw=(root/name).read_bytes()
             self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
             self.assertGreater(len(raw),2000)
@@ -35,10 +35,10 @@ class DashboardGoldTests(unittest.TestCase):
             self.assertGreaterEqual(width,96)
             self.assertEqual(width,height)
         html=self.page()
-        self.assertIn('src="/brand/tomey.png"',html)
+        self.assertIn('src="/brand/walt.png"',html)
         self.assertNotIn('src="/brand/devoll.png"',html)
         self.assertIn('class="sidebar-brand"',html)
-        self.assertIn("Tomey General Company LLC logo",html)
+        self.assertIn("WALT",html)
         self.assertNotIn("All by Devoll",html)
         self.assertNotIn("All by Devoll, LLC",html)
     def test_house_gold_red_box_and_teal_cards(self):

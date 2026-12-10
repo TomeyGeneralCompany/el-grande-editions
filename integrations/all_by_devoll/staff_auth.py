@@ -326,7 +326,7 @@ def render_login_page(error: str = "", next_path: str = "/") -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>El Grande — Staff Sign In</title>"
+        "<title>WALT — Staff Sign In</title>"
         "<style>"
         "body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;margin:0;display:grid;place-items:center;min-height:100vh;padding:20px}"
         ".card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:28px;max-width:400px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.4)}"
@@ -335,7 +335,7 @@ def render_login_page(error: str = "", next_path: str = "/") -> str:
         "input{width:100%;box-sizing:border-box;padding:10px 12px;margin-top:5px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px}"
         "button{width:100%;padding:12px;border:0;border-radius:8px;background:#0ea5e9;color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-top:6px}"
         "</style></head><body><div class='card'>"
-        "<h1>El Grande</h1><p class='sub'>Sign in with your staff account</p>"
+        "<div style='text-align:center;margin-bottom:10px'><img src='/brand/walt.png' alt='WALT' style='width:72px;height:72px;border-radius:50%'></div><h1>WALT</h1><p class='sub'>Sign in with your staff account</p>"
         + err_html
         + "<form method='post' action='/login'>"
         + f"<input type='hidden' name='next' value='{esc(safe_next)}'>"

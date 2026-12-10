@@ -191,13 +191,13 @@ coll = COLLECT(
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
-        name="El Grande.app",
+        name="WALT.app",
         icon=icon_file,
         bundle_identifier="com.tomeygeneral.elgrande",
         info_plist={
-            "CFBundleDisplayName": "El Grande",
-            "CFBundleShortVersionString": "0.18.30",
-            "CFBundleVersion": "0.18.30",
+            "CFBundleDisplayName": "WALT",
+            "CFBundleShortVersionString": "0.18.31",
+            "CFBundleVersion": "0.18.31",
             "NSHighResolutionCapable": True,
             "LSUIElement": False,
         },

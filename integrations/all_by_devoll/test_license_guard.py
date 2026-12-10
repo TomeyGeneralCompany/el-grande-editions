@@ -212,7 +212,7 @@ class LicenseGuardTests(unittest.TestCase):
 
             st, dash_html = req("GET", "/")
             self.assertEqual(st, 200)
-            self.assertIn("El Grande", dash_html)
+            self.assertIn("WALT", dash_html)
 
             st, lic_html = req("GET", "/license")
             self.assertEqual(st, 200)

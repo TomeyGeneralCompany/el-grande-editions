@@ -51,7 +51,7 @@ def email_drafts_page():
     return Response("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
-<title>Qwen controller gates | El Grande</title><style>
+<title>Qwen controller gates | WALT</title><style>
 """ + _NAV_CSS + """
 </style><body>""" + shell_open(
         "drafts",
@@ -328,7 +328,7 @@ def test_send_pipeline():
     if not smtp_email or not smtp_pass:
         return jsonify({
             "ok": False,
-            "error": "Your Gmail address and App Password are not configured yet. Save them in El Grande Settings first.",
+            "error": "Your Gmail address and App Password are not configured yet. Save them in WALT Settings first.",
         }), 400
 
     check_imap = bool(data.get("check_imap", True))
@@ -392,7 +392,7 @@ def test_send_pipeline():
                 return jsonify({"ok": False, "error": "Email 1 failed controller revalidation."}), 422
             raw_subject, plain_body, raw_html = rendered
             decoded = json.loads(draft)
-            test_subject = f"[El Grande Test] {raw_subject}"
+            test_subject = f"[WALT Test] {raw_subject}"
             checks.append({
                 "name": "Website scan & Qwen draft",
                 "ok": True,
@@ -411,10 +411,10 @@ def test_send_pipeline():
         biz = _business_label()
         sender = str(llm_writer.OUTREACH_IDENTITY.get("from_name") or "").strip() or biz
         tag = int(time.time()) % 10000
-        test_subject = f"[El Grande Test] Live email send & receive check #{tag}"
+        test_subject = f"[WALT Test] Live email send & receive check #{tag}"
         greeting = f"Hi from {biz},"
         body_main = (
-            f"This is a live end-to-end email send and receive test triggered from El Grande on your computer by {sender}.\n\n"
+            f"This is a live end-to-end email send and receive test triggered from WALT on your computer by {sender}.\n\n"
             f"If you are reading this message in {recipient}, your outbound Gmail SMTP sending is working properly. "
             "No prospects were contacted and nothing was added to any outreach queue."
         )
@@ -647,7 +647,7 @@ def _page(rows, total, emails, phones, summary=None, recent_runs=None):
     start_disabled = " disabled" if auto_on else ""
     stop_disabled = "" if auto_on else " disabled"
     auto_hint = (
-        "Autopilot is RUNNING. El Grande scans for businesses, researches their websites, drafts emails with local Qwen, and sends due emails automatically every 15 minutes."
+        "Autopilot is RUNNING. WALT scans for businesses, researches their websites, drafts emails with local Qwen, and sends due emails automatically every 15 minutes."
         if auto_on
         else "Autopilot is STOPPED. Test your website and template below, then click Start Autopilot to scan businesses, research sites, draft with Qwen, and send emails automatically."
     )
@@ -692,7 +692,7 @@ def _page(rows, total, emails, phones, summary=None, recent_runs=None):
     return """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
-<title>Prospects | El Grande</title><style>
+<title>Prospects | WALT</title><style>
 """ + _NAV_CSS + """
 </style><body>""" + shell_open(
         "prospects",
@@ -705,7 +705,7 @@ def _page(rows, total, emails, phones, summary=None, recent_runs=None):
 <div class="card"><strong>"""+str((summary or {}).get("drafted", 0))+"""</strong>drafted / ready</div>
 <div class="card"><strong>"""+str(phones)+"""</strong>public phone numbers</div></div>""" + _discovery_log_html(summary, recent_runs) + """
 <section id="proposal-preview"><strong>Test Qwen email writing, live sending &amp; inbox receiving</strong>
-<p class="hint">Enter your own website or another business website. El Grande reads the public site, runs the same controller and local Qwen stages used for outreach, then displays all three finished emails, selected services, research evidence, and gate results. Use <strong>Generate all three email previews</strong> for a no-send dry run, or use <strong>Live send &amp; receive check</strong> below to fire one real test email through your connected Gmail and verify inbox receiving. Neither test creates a prospect or adds anything to a campaign queue.
+<p class="hint">Enter your own website or another business website. WALT reads the public site, runs the same controller and local Qwen stages used for outreach, then displays all three finished emails, selected services, research evidence, and gate results. Use <strong>Generate all three email previews</strong> for a no-send dry run, or use <strong>Live send &amp; receive check</strong> below to fire one real test email through your connected Gmail and verify inbox receiving. Neither test creates a prospect or adds anything to a campaign queue.
 <a href="http://127.0.0.1:8765/settings/templates">Manage saved email templates</a></p>
 <div class="preview-grid">
 <label>Business website<input id="preview-website" type="url" placeholder="https://example.com" required></label>
@@ -737,7 +737,7 @@ def _page(rows, total, emails, phones, summary=None, recent_runs=None):
 <div class="actions"><button id="discover" onclick="discoverBusinesses()">Scan next Chamber batch and find emails</button></div>
 </details>
 <strong>Email workflow</strong><p class="hint">Save your SMTP/IMAP account and sender identity in
-<a href="http://127.0.0.1:8765/settings#outreach-email">El Grande Settings</a>. Then prepare the listed emails:
+<a href="http://127.0.0.1:8765/settings#outreach-email">WALT Settings</a>. Then prepare the listed emails:
 the app checks syntax and mail-domain DNS, qualifies the record, and assesses website facts and service fit
 deterministically before asking local Qwen to write a three-step sequence from that bounded packet.
 Every paragraph must pass its controller gate before the sequence is eligible for automatic sending.

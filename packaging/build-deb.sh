@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-VERS="${1:-0.18.30}"
+VERS="${1:-0.18.31}"
 EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-package"
@@ -18,6 +18,12 @@ mkdir -p "$PKG/opt/el-grande/integrations/all_by_devoll/brand"
 cp -a integrations/all_by_devoll/brand/*.png "$PKG/opt/el-grande/integrations/all_by_devoll/brand/"
 cp -a packaging/el-grande-launcher.py "$PKG/opt/el-grande/packaging/"
 cp -a packaging/el-grande.desktop "$PKG/usr/share/applications/"
+mkdir -p "$PKG/usr/share/icons/hicolor/256x256/apps"
+if [[ -f build/icons/el-grande.png ]]; then
+    cp -a build/icons/el-grande.png "$PKG/usr/share/icons/hicolor/256x256/apps/walt.png"
+else
+    cp -a integrations/all_by_devoll/brand/walt.png "$PKG/usr/share/icons/hicolor/256x256/apps/walt.png"
+fi
 cp -a packaging/el-grande-*.service "$PKG/usr/lib/systemd/user/"
 cp -a packaging/el-grande-*.timer "$PKG/usr/lib/systemd/user/"
 tar -C outreach --exclude='__pycache__' --exclude='*.pyc' \

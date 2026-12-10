@@ -468,7 +468,7 @@ def page(settings,status,nonce="",detail=""):
         bank_display+=(" •••• "+escape(settings["ABD_BANK_LAST4"]))
     page_html = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Settings | El Grande</title>
+<title>Settings | WALT</title>
 <style>
 :root{color-scheme:light}
 *{box-sizing:border-box}body{margin:0;background:#f5f7f6;color:#193634;font:15px/1.5 system-ui,sans-serif}
@@ -551,7 +551,7 @@ border-radius:9px;color:white;font-weight:700;list-style:none;display:inline-blo
         '<p class="hint">Point this at a USB drive or cloud-synced folder for off-device safety. Passwords and secrets are never included in backup files.</p>'
         '<button type="submit">Save trade, payments &amp; backup settings</button></form></section>'
         '<section id="backups"><h2>Local backups &amp; year-end tax export</h2>'
-        '<p class="muted">El Grande automatically backs up your jobs database, PDF invoices, logo, and non-secret settings once a day (keeping the last 14 copies).</p>'
+        '<p class="muted">WALT automatically backs up your jobs database, PDF invoices, logo, and non-secret settings once a day (keeping the last 14 copies).</p>'
         '<p><strong>Backup folder:</strong> '+escape(bak_info["dir"])+'<br>'
         '<strong>Saved backups:</strong> '+str(bak_info["count"])+' · <strong>Latest:</strong> '+escape(bak_info["latest_time"])+'</p>'
         '<form method="post" action="/backup/run" style="display:inline-block;margin-right:10px">'
@@ -562,14 +562,14 @@ border-radius:9px;color:white;font-weight:700;list-style:none;display:inline-blo
     )
     qwen_section=(
         '<section id="qwen-models"><h2>Local Qwen model</h2>'
-        '<p class="muted">El Grande includes its local Ollama runtime. Choose a Qwen3 model to download directly into El Grande on this phone.</p>'
+        '<p class="muted">WALT includes its local Ollama runtime. Choose a Qwen3 model to download directly into WALT on this phone.</p>'
         '<label for="qwen-model-choice">Qwen3 model</label><select id="qwen-model-choice">'
         '<option value="qwen3:0.6b">Qwen3 0.6B — lightest (about 0.5 GB)</option>'
         '<option value="qwen3:1.7b">Qwen3 1.7B — compact (about 1.4 GB)</option>'
         '<option value="qwen3:4b">Qwen3 4B — balanced (about 2.5 GB)</option>'
         '<option value="qwen3:8b">Qwen3 8B — largest (about 5.2 GB)</option>'
         '</select><p id="qwen-model-state" class="hint" aria-live="polite">Checking Ollama…</p>'
-        '<p style="display:flex;flex-wrap:wrap;gap:10px"><button id="qwen-start-ollama" type="button" style="display:none;margin-top:0">Set up or retry Ollama in El Grande</button>'
+        '<p style="display:flex;flex-wrap:wrap;gap:10px"><button id="qwen-start-ollama" type="button" style="display:none;margin-top:0">Set up or retry Ollama in WALT</button>'
         '<button id="qwen-check-ollama" type="button" style="margin-top:0">Check Ollama again</button></p>'
         '<button id="qwen-model-install" type="button">Set up Ollama and install selected Qwen model</button>'
         '<progress id="qwen-model-progress" max="100" value="0" style="display:none;width:100%;margin-top:14px"></progress>'
@@ -577,7 +577,7 @@ border-radius:9px;color:white;font-weight:700;list-style:none;display:inline-blo
         '(()=>{const state=document.getElementById("qwen-model-state"),choice=document.getElementById("qwen-model-choice"),button=document.getElementById("qwen-model-install"),bar=document.getElementById("qwen-model-progress"),start=document.getElementById("qwen-start-ollama");let startupChecks=0;'
         'async function refresh(){try{const r=await fetch("/qwen/models",{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error||"Could not check models");'
         'choice.value=d.selected;const installed=d.installed||[];state.textContent="Selected: "+d.selected+". Installed Qwen models: "+(installed.filter(x=>x.startsWith("qwen3:")).join(", ")||"none yet")+".";'
-        'start.style.display=d.ollama_error?"inline-block":"none";if(d.ollama_error){state.textContent=d.runtime_state==="failed"&&d.runtime_error?"Ollama failed to start: "+d.runtime_error:"El Grande’s bundled Ollama runtime is starting or stopped. Use the setup button to retry.";if(startupChecks<30){startupChecks++;setTimeout(refresh,1500)}}else startupChecks=0;const j=d.job||{};if(j.state==="running"){button.disabled=true;state.textContent="Installing "+j.model+": "+(j.status||"working")+(j.total?" — "+Math.floor(j.completed*100/j.total)+"%":"");bar.style.display="block";bar.value=j.total?Math.floor(j.completed*100/j.total):0;setTimeout(refresh,1500)}else{button.disabled=false;if(j.state==="complete")state.textContent=j.model+" installed and selected.";if(j.state==="failed"){state.textContent=j.error;start.style.display="inline-block"}bar.style.display="none"}}catch(e){button.disabled=false;state.textContent="Could not reach El Grande’s local Ollama runtime: "+e.message}}'
+        'start.style.display=d.ollama_error?"inline-block":"none";if(d.ollama_error){state.textContent=d.runtime_state==="failed"&&d.runtime_error?"Ollama failed to start: "+d.runtime_error:"WALT’s bundled Ollama runtime is starting or stopped. Use the setup button to retry.";if(startupChecks<30){startupChecks++;setTimeout(refresh,1500)}}else startupChecks=0;const j=d.job||{};if(j.state==="running"){button.disabled=true;state.textContent="Installing "+j.model+": "+(j.status||"working")+(j.total?" — "+Math.floor(j.completed*100/j.total)+"%":"");bar.style.display="block";bar.value=j.total?Math.floor(j.completed*100/j.total):0;setTimeout(refresh,1500)}else{button.disabled=false;if(j.state==="complete")state.textContent=j.model+" installed and selected.";if(j.state==="failed"){state.textContent=j.error;start.style.display="inline-block"}bar.style.display="none"}}catch(e){button.disabled=false;state.textContent="Could not reach WALT’s local Ollama runtime: "+e.message}}'
         'window.refreshOllamaModels=refresh;document.getElementById("qwen-check-ollama").addEventListener("click",refresh);'
         'async function ensureOllama(){let r=await fetch("/qwen/models",{cache:"no-store"}),d=await r.json();if(!d.ollama_error)return d;state.textContent="Setting up the bundled Ollama runtime…";if(window.ElGrandeNative&&window.ElGrandeNative.startOllama){window.ElGrandeNative.startOllama();}for(let i=0;i<90;i++){await new Promise(resolve=>setTimeout(resolve,1000));r=await fetch("/qwen/models",{cache:"no-store"});d=await r.json();if(!d.ollama_error){start.style.display="none";return d}if(d.runtime_state==="failed"&&d.runtime_error){state.textContent="Ollama failed to start: "+d.runtime_error;throw Error(d.runtime_error)}state.textContent="Setting up Ollama on this phone…"}throw Error(d.runtime_error||"Ollama did not become ready. Check available storage, then retry.")}'
         'start.addEventListener("click",async()=>{start.disabled=true;try{await ensureOllama();state.textContent="Ollama is ready."}catch(e){state.textContent=e.message}finally{start.disabled=false;refresh()}});'

@@ -68,7 +68,7 @@ public class OllamaRuntimeService extends Service {
             writeRuntimeStatus(
                     new File(getFilesDir(), "ollama/runtime"),
                     "starting",
-                    "Starting El Grande's bundled Ollama runtime..."
+                    "Starting WALT's bundled Ollama runtime..."
             );
         }
         worker.execute(() -> startOllama(startId));
@@ -439,8 +439,8 @@ public class OllamaRuntimeService extends Service {
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "El Grande local AI", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Shows when El Grande's local Ollama service is running.");
+                    CHANNEL_ID, "WALT local AI", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Shows when WALT's local Ollama service is running.");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
         }
@@ -451,7 +451,7 @@ public class OllamaRuntimeService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
         return builder.setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("El Grande local AI")
+                .setContentTitle("WALT local AI")
                 .setContentText("Bundled Ollama service is running on this phone")
                 .setOngoing(true)
                 .build();

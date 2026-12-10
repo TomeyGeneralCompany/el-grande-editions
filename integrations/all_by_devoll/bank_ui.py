@@ -24,7 +24,7 @@ def page(con,provider_ready=False,status=""):
       "added":"Bank transaction recorded in register.",
       "account":"Account added.","counted":"Safe cash count saved.","error":"Bank operation could not be completed."}.get(status,"")
     content=['''<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Money | El Grande</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Money | WALT</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#f5f7f6;color:#193634;font:15px/1.5 system-ui,sans-serif}
 header{background:#123f3e;color:white;padding:20px max(20px,calc((100% - 1000px)/2));font-weight:bold;font-size:20px}
 main{max-width:1000px;margin:20px auto;padding:0 18px}a{color:#176961}

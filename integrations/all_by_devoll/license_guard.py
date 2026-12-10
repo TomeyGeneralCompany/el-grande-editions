@@ -618,7 +618,7 @@ def _verify_gumroad_receipt(
         return {
             "ok": False,
             "code": "ERR-LICENSE-FORGED",
-            "reason": "Stored Gumroad license receipt is invalid for this version of El Grande.",
+            "reason": "Stored Gumroad license receipt is invalid for this version of WALT.",
             "payload": payload if isinstance(payload, dict) else {},
         }
 
@@ -777,14 +777,14 @@ def verify_gumroad_license_key(
                 "code": "ERR-GUMROAD-NETWORK",
                 "reason": (
                     "Could not reach Gumroad to verify your license key. "
-                    "Connect to the internet once for initial activation; after activation El Grande runs offline forever."
+                    "Connect to the internet once for initial activation; after activation WALT runs offline forever."
                 ),
                 "payload": {},
             }
         return {
             "ok": False,
             "code": "ERR-GUMROAD-INVALID",
-            "reason": "Gumroad did not recognize this license key for any El Grande edition.",
+            "reason": "Gumroad did not recognize this license key for any WALT edition.",
             "payload": {},
         }
 
@@ -957,7 +957,7 @@ def verify_license_key(
         return {
             "ok": False,
             "code": "ERR-LICENSE-FORGED",
-            "reason": "License is not valid for this version of El Grande.",
+            "reason": "License is not valid for this version of WALT.",
             "payload": payload,
         }
 
@@ -1127,7 +1127,7 @@ def check_runtime_guard(con=None) -> dict:
             "code": "ERR-INTEGRITY-ANCHOR",
             "reason": (
                 "Required software integrity provisions have been altered, stripped, or removed "
-                "from this copy of El Grande."
+                "from this copy of WALT."
             ),
             "allow_activation": False,
             "machine_id": "INTEGRITY-LOCKED",
@@ -1222,7 +1222,7 @@ def active_entitlements(con=None) -> dict:
         is_suite = len(modules) == len(_editions.ALL_MODULES)
     else:
         sku = "locked"
-        label = "El Grande (Activation Required)"
+        label = "WALT (Activation Required)"
         home_url = "http://127.0.0.1:8765/license"
         home_desk = "/license"
         upgrade_usd = _editions.SUITE_PRICE_USD
@@ -1555,7 +1555,7 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
     """Render the full-screen Pirated / Unlicensed Software Legal Lockout Notice."""
     esc = html.escape
     code = str(guard_result.get("code") or "ERR-UNLICENSED")
-    reason = str(guard_result.get("reason") or "This copy of El Grande failed license verification.")
+    reason = str(guard_result.get("reason") or "This copy of WALT failed license verification.")
     mid = str(guard_result.get("machine_id") or "")
     allow_act = bool(guard_result.get("allow_activation"))
     purchase_url = _purchase_url()
@@ -1572,11 +1572,11 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
         else "LICENSE ACTIVATION REQUIRED — HARDWARE-BOUND COPY"
     )
     intro_copy = (
-        "This installation of El Grande has been identified as an unauthorized, illegally copied, "
+        "This installation of WALT has been identified as an unauthorized, illegally copied, "
         "hardware-transferred, or modified copy of copyrighted software. Built-in software integrity "
         "and hardware-binding provisions have locked out this program."
         if is_piracy_tamper
-        else "This copy of El Grande requires a valid one-time hardware-bound license key before use. "
+        else "This copy of WALT requires a valid one-time hardware-bound license key before use. "
         "Built-in licensing provisions have locked out the application until this computer is activated."
     )
 
@@ -1597,7 +1597,7 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
         activation_section = (
             '<div class="box">'
             '<h2>Have a Valid License Key for This Computer?</h2>'
-            '<p>Paste your hardware-bound El Grande license key below to unlock this machine:</p>'
+            '<p>Paste your hardware-bound WALT license key below to unlock this machine:</p>'
             f'<p class="mid">Your Machine ID: <code>{esc(mid)}</code></p>'
             '<form method="post" action="/license/activate">'
             '<p style="font-size:13px;color:#94a3b8;margin:4px 0 8px">Paste your <strong>Gumroad license key</strong> (verified once online, then locked to this Machine ID offline forever) or an offline <code>ELG1...</code> key.</p>'
@@ -1618,7 +1618,7 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>El Grande — Software Locked</title>"
+        "<title>WALT — Software Locked</title>"
         "<style>"
         "body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:28px;line-height:1.55}"
         ".wrap{max-width:780px;margin:0 auto;background:#1e293b;border:2px solid #dc2626;border-radius:14px;padding:28px 32px;box-shadow:0 24px 60px rgba(0,0,0,.55)}"

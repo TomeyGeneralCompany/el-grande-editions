@@ -10,7 +10,9 @@
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:usesCleartextTraffic="true"
-        android:label="El Grande"
+        android:label="WALT"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:name="com.chaquo.python.android.PyApplication">
         <activity

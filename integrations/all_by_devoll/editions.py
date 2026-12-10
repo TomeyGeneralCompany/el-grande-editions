@@ -36,7 +36,7 @@ class EditionSpec:
 MODULE_SPECS: dict[str, EditionSpec] = {
     "outreach": EditionSpec(
         sku="outreach",
-        name="El Grande Lead Finder & AI Cold Emailer",
+        name="WALT Lead Finder & AI Cold Emailer",
         short_name="Lead Finder & Emailer",
         price_usd=STANDALONE_PRICE_USD,
         tagline="Local Google Maps/Chamber scraper, mailbox verifier, and local AI cold emailer",
@@ -52,7 +52,7 @@ MODULE_SPECS: dict[str, EditionSpec] = {
     ),
     "dialer": EditionSpec(
         sku="dialer",
-        name="El Grande Local Power Dialer",
+        name="WALT Local Power Dialer",
         short_name="Power Dialer",
         price_usd=STANDALONE_PRICE_USD,
         tagline="Twilio prospect-first power dialer with call-window rules",
@@ -68,7 +68,7 @@ MODULE_SPECS: dict[str, EditionSpec] = {
     ),
     "pos": EditionSpec(
         sku="pos",
-        name="El Grande Offline POS & Checkout",
+        name="WALT Offline POS & Checkout",
         short_name="Offline POS",
         price_usd=STANDALONE_PRICE_USD,
         tagline="Offline-first register, receipt printer, PDF invoices, and payment links",
@@ -84,7 +84,7 @@ MODULE_SPECS: dict[str, EditionSpec] = {
     ),
     "shop_desk": EditionSpec(
         sku="shop_desk",
-        name="El Grande Trades Shop Desk & Auto-Reminders",
+        name="WALT Trades Shop Desk & Auto-Reminders",
         short_name="Trades Shop Desk",
         price_usd=STANDALONE_PRICE_USD,
         tagline="Work orders, quotes, parts auto-reorder, and automated customer reminders",
@@ -102,7 +102,7 @@ MODULE_SPECS: dict[str, EditionSpec] = {
     ),
     "bank_ledger": EditionSpec(
         sku="bank_ledger",
-        name="El Grande Local Bank Ledger & Tax Export",
+        name="WALT Local Bank Ledger & Tax Export",
         short_name="Bank Ledger & Tax",
         price_usd=STANDALONE_PRICE_USD,
         tagline="Local bank transaction tracker, Owner Vault, and accountant tax export",
@@ -118,10 +118,10 @@ ALL_MODULES: tuple[str, ...] = tuple(MODULE_SPECS.keys())
 
 SUITE_SPEC = EditionSpec(
     sku="suite",
-    name="El Grande Complete Suite",
+    name="WALT Complete Suite",
     short_name="Complete Suite",
     price_usd=SUITE_PRICE_USD,
-    tagline="All 5 El Grande apps unified on one local database (save $76)",
+    tagline="Workflows, Accounting, Ledger & Ticketing — all 5 WALT apps unified on one local database (save $76)",
     pitch="All five standalone apps unified on one offline-first SQLite database: Lead Finder & AI Emailer, Power Dialer, Offline POS, Trades Shop Desk, and Bank Ledger & Tax Export.",
     home_url="http://127.0.0.1:8765/#dashboard",
     services=("desk", "outreach", "qwen-controller"),
@@ -203,7 +203,7 @@ def edition_label_for_modules(modules: Iterable[str]) -> str:
         return SUITE_SPEC.name
     if len(canon) == 1:
         return MODULE_SPECS[canon[0]].name
-    return "El Grande Custom Bundle (" + " + ".join(MODULE_SPECS[m].short_name for m in canon) + ")"
+    return "WALT Custom Bundle (" + " + ".join(MODULE_SPECS[m].short_name for m in canon) + ")"
 
 
 def home_url_for_modules(modules: Iterable[str]) -> str:
@@ -385,7 +385,7 @@ def render_upgrade_gate_page(
     purchase_url = os.getenv("EL_GRANDE_PURCHASE_URL", "https://tomeygeneral.com/el-grande").strip()
 
     suite_cta = (
-        f"Unlock all 5 apps forever with the <strong>El Grande Complete Suite (${SUITE_PRICE_USD})</strong> "
+        f"Unlock all 5 apps forever with the <strong>WALT Complete Suite (${SUITE_PRICE_USD})</strong> "
         f"&mdash; save ${suite_savings_usd()} vs. buying all 5 standalone apps separately, zero reinstall."
     )
 

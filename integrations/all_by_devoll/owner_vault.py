@@ -858,7 +858,7 @@ def detect_env_tampering(con=None, env_settings: dict | None = None) -> list[str
             if vault_val and disk_val and disk_val != vault_val:
                 alerts.append(
                     f"desk.env value for {key} ('{disk_val}') differs from sealed Owner Vault value ('{vault_val}'). "
-                    "El Grande ignored the desk.env override and used the sealed Owner Vault setting."
+                    "WALT ignored the desk.env override and used the sealed Owner Vault setting."
                 )
         return alerts
     except Exception:
@@ -935,7 +935,7 @@ def render_vault_page(
         tamper_html = (
             '<section class="panel" style="border:2px solid #b91c1c">'
             '<h2>Owner Integrity &amp; Tamper Alert</h2>'
-            '<p>El Grande detected an unauthorized configuration mismatch and enforced the sealed Owner Vault values:</p>'
+            '<p>WALT detected an unauthorized configuration mismatch and enforced the sealed Owner Vault values:</p>'
             f'<ul>{items}</ul></section>'
         )
 

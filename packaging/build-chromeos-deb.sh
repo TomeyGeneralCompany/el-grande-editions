@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-VERS="${1:-0.18.30}"
+VERS="${1:-0.18.31}"
 EDITION="${2:-${EL_GRANDE_EDITION:-suite}}"
 OUT="$ROOT/artifacts"
 PKG="$ROOT/build/el-grande-chromeos-package"
@@ -35,7 +35,7 @@ tar -C outreach --exclude='__pycache__' --exclude='*.pyc' \
 if [[ -f build/icons/el-grande.png ]]; then
     cp -a build/icons/el-grande.png "$PKG/usr/share/icons/hicolor/256x256/apps/el-grande.png"
 else
-    cp -a integrations/all_by_devoll/brand/tomey.png "$PKG/usr/share/icons/hicolor/256x256/apps/el-grande.png"
+    cp -a integrations/all_by_devoll/brand/walt.png "$PKG/usr/share/icons/hicolor/256x256/apps/el-grande.png"
 fi
 
 python3 - "$EDITION" "$PKG/opt/el-grande-chromeos/edition.env" <<'PY'
@@ -67,8 +67,8 @@ chmod 755 "$PKG/usr/local/bin/el-grande-chromeos"
 cat >"$PKG/usr/share/applications/el-grande-chromeos.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=El Grande
-Comment=Local operations, invoicing, outreach & Autopilot workspace (Tomey General Company)
+Name=WALT
+Comment=Workflows, Accounting, Ledger & Ticketing (Tomey General Company LLC)
 Exec=/usr/local/bin/el-grande-chromeos
 Icon=el-grande
 Terminal=false
@@ -86,10 +86,10 @@ Priority: optional
 Architecture: all
 Maintainer: Tomey General Company <noreply@github.com>
 Depends: python3 (>= 3.10), python3-tk, python3-reportlab, python3-flask, python3-httpx, python3-dnspython, python3-dotenv
-Description: El Grande for ChromeOS (Chromebook Linux)
+Description: WALT (Workflows, Accounting, Ledger & Ticketing) for ChromeOS
  Self-contained local operations, POS, invoicing, prospects, and 15-minute
  Autopilot outreach workspace for Chromebooks (no systemd required).
 EOF
 
-dpkg-deb --root-owner-group --build "$PKG" "$OUT/El-Grande-ChromeOS-v${VERS}.deb"
-echo "ChromeOS Package: $OUT/El-Grande-ChromeOS-v${VERS}.deb"
+dpkg-deb --root-owner-group --build "$PKG" "$OUT/WALT-ChromeOS-v${VERS}.deb"
+echo "ChromeOS Package: $OUT/WALT-ChromeOS-v${VERS}.deb"

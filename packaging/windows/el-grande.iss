@@ -1,5 +1,5 @@
-#define MyAppName "El Grande"
-#define MyAppVersion "0.18.30"
+#define MyAppName "WALT"
+#define MyAppVersion "0.18.31"
 #define MyAppPublisher "Tomey General Company LLC"
 #define MyAppExeName "ElGrande.exe"
 
@@ -8,12 +8,12 @@ AppId={{8E7B9C1A-54F2-4D3E-9A1C-70E6A8F1D204}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={localappdata}\Programs\El Grande
+DefaultDirName={localappdata}\Programs\WALT
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\..\artifacts
-OutputBaseFilename=El-Grande-Windows-v{#MyAppVersion}-Setup
+OutputBaseFilename=WALT-Windows-v{#MyAppVersion}-Setup
 SetupIconFile=..\..\build\icons\el-grande.ico
 Compression=lzma2
 SolidCompression=yes
@@ -27,7 +27,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "autostart"; Description: "Start El Grande automatically when Windows signs in (keeps Autopilot running)"; GroupDescription: "Background Autopilot"
+Name: "autostart"; Description: "Start WALT automatically when Windows signs in (keeps Autopilot running)"; GroupDescription: "Background Autopilot"
 
 [Files]
 Source: "..\..\dist\ElGrande\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -168,7 +168,7 @@ class ProposalTestRouteTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         body = resp.get_json()
         self.assertTrue(body["ok"])
-        self.assertEqual(body["subject"], "[El Grande Test] a local service question")
+        self.assertEqual(body["subject"], "[WALT Test] a local service question")
         self.assertEqual(mock_send.call_count, 1)
 
     def test_live_send_pipeline_rejects_bad_email_and_missing_creds(self):

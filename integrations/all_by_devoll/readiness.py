@@ -54,7 +54,7 @@ def _check_local_ai(settings, live=True):
             has_model = any(name == model or name.startswith(model + ":") or model.split(":")[0] == name.split(":")[0] for name in names)
             if has_model:
                 return {"key": "qwen", "label": "Local Qwen AI", "ok": False,
-                        "detail": f"Ollama has {model}, but the El Grande controller service is stopped."}
+                        "detail": f"Ollama has {model}, but the WALT controller service is stopped."}
             return {"key": "qwen", "label": "Local Qwen AI", "ok": False,
                     "detail": f"Ollama is running, but {model} is not downloaded yet. Run: ollama pull {model}"}
     except (OSError, ValueError, urllib.error.URLError):

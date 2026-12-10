@@ -26,7 +26,7 @@ import threading
 import time
 import webbrowser
 
-APP_VERSION = "0.18.30"
+APP_VERSION = "0.18.31"
 DESK_URL = "http://127.0.0.1:8765"
 
 
@@ -331,7 +331,7 @@ def _run_control_window(stop_event: threading.Event, log: logging.Logger, editio
     except Exception:
         return False
     ent = edition_info or {}
-    ed_name = str(ent.get("edition_name") or "El Grande")
+    ed_name = str(ent.get("edition_name") or "WALT")
     home_url = str(ent.get("home_url") or DESK_URL)
     unlocked = set(ent.get("modules") or ["outreach", "dialer", "pos", "shop_desk", "bank_ledger"])
     win.title(f"{ed_name} v{APP_VERSION} — Tomey General Company")
@@ -387,7 +387,7 @@ def _run_control_window(stop_event: threading.Event, log: logging.Logger, editio
 
     tk.Button(
         win,
-        text="Quit El Grande",
+        text="Quit WALT",
         command=_quit,
         fg="#ffffff",
         bg="#c9031e",
@@ -421,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.version:
-        print(f"El Grande {APP_VERSION}")
+        print(f"WALT {APP_VERSION}")
         return 0
 
     root = _bundle_root()

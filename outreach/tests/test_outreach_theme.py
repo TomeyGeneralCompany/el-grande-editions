@@ -16,7 +16,7 @@ class OutreachThemeTests(unittest.TestCase):
         self.assertIn("dashboard-layout", shell)
         self.assertIn("sidebar-brand", shell)
         self.assertIn("/brand/logo.png", shell)
-        self.assertIn("<strong>EL GRANDE</strong>", shell)
+        self.assertIn("<strong>WALT</strong>", shell)
         self.assertIn('href="/prospects" class="active"', shell)
 
     def test_static_webui_pages_use_el_grande_sidebar_shell_and_drop_legacy_dark_styles(self):
@@ -26,7 +26,7 @@ class OutreachThemeTests(unittest.TestCase):
             self.assertIn("dashboard-layout", content, name)
             self.assertIn("/brand/logo.png", content, name)
             self.assertIn("#000000", content, name)
-            self.assertIn("EL GRANDE", content, name)
+            self.assertIn("WALT", content, name)
             for legacy in LEGACY_DARK_COLORS:
                 self.assertNotIn(legacy, content, f"{name} still contains {legacy}")
 

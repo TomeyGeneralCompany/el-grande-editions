@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
             copyOutreachPages();
         } catch (IOException error) {
             new AlertDialog.Builder(this)
-                    .setTitle("El Grande could not start")
+                    .setTitle("WALT could not start")
                     .setMessage("The bundled inbox screens could not be opened: " + error.getMessage())
                     .setPositiveButton("Close", (d, w) -> finish()).show();
             return;
@@ -144,7 +144,7 @@ public class MainActivity extends Activity {
                 pollReady(0, loading);
             } catch (Exception error) {
                 ui.post(() -> new AlertDialog.Builder(this)
-                        .setTitle("El Grande could not start")
+                        .setTitle("WALT could not start")
                         .setMessage(error.toString())
                         .setPositiveButton("Close", (d, w) -> finish()).show());
             }
@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
         try {
             Intent intent = new Intent(this, OllamaRuntimeService.class);
             ContextCompat.startForegroundService(this, intent);
-            if (announce) Toast.makeText(this, "Starting Ollama bundled with El Grande…", Toast.LENGTH_LONG).show();
+            if (announce) Toast.makeText(this, "Starting Ollama bundled with WALT…", Toast.LENGTH_LONG).show();
         } catch (Exception error) {
             Toast.makeText(this, "Could not start bundled Ollama: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -206,8 +206,8 @@ public class MainActivity extends Activity {
     private void pollReady(int tries, ProgressBar loading) {
         if (tries > 120) {
             ui.post(() -> new AlertDialog.Builder(this)
-                    .setTitle("El Grande could not start")
-                    .setMessage("The local El Grande services did not respond in time.")
+                    .setTitle("WALT could not start")
+                    .setMessage("The local WALT services did not respond in time.")
                     .setPositiveButton("Close", (d, w) -> finish()).show());
             return;
         }

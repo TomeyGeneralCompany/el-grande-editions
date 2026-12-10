@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Generate crisp Tomey General Company app icons for Windows (.ico), macOS (.icns), and ChromeOS (.png)."""
-
+"""Generate crisp WALT app icons for Windows (.ico), macOS (.icns), and ChromeOS/Linux (.png)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,29 +8,18 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "integrations" / "all_by_devoll" / "brand" / "tomey.png"
+SRC = ROOT / "integrations" / "all_by_devoll" / "brand" / "walt.png"
 OUT = ROOT / "build" / "icons"
 
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    from PIL import Image, ImageDraw
+    from PIL import Image
 
     base = Image.open(SRC).convert("RGBA")
     size = 1024
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(canvas)
-    pad = 24
-    radius = 180
-    # Tomey red badge with crisp teal border
-    draw.rounded_rectangle(
-        [pad, pad, size - pad, size - pad],
-        radius=radius,
-        fill=(201, 3, 30, 255),
-        outline=(0, 196, 191, 255),
-        width=28,
-    )
-    inner = int(size * 0.78)
+    inner = int(size * 0.94)
     logo = base.resize((inner, inner), Image.Resampling.LANCZOS)
     offset = (size - inner) // 2
     canvas.alpha_composite(logo, (offset, offset))
@@ -62,7 +50,7 @@ def main() -> int:
         except Exception:
             pass
 
-    print(f"Generated icons in {OUT}")
+    print(f"Generated WALT icons in {OUT}")
     return 0
 
 

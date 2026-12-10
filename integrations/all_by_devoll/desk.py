@@ -1005,7 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
                             self.redirect("/login?" + urlencode({"next": raw_path}))
                             return False
                         self.send_response(401)
-                        self.send_header("WWW-Authenticate", 'Basic realm="El Grande Staff"')
+                        self.send_header("WWW-Authenticate", 'Basic realm="WALT Staff"')
                         self.send_header("Cache-Control", "no-store")
                         self.end_headers()
                         return False
@@ -1060,7 +1060,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(payload).encode("utf-8"))
     def _license_guard_check(self, path, method="GET"):
         """Enforce embedded scripture integrity and hardware-locked licensing on every request."""
-        if path in ("/brand/tomey.png", "/brand/devoll.png", "/brand/custom-logo.png", "/ready", "/health"):
+        if path in ("/brand/walt.png", "/brand/tomey.png", "/brand/devoll.png", "/brand/custom-logo.png", "/ready", "/health"):
             return None
         inc_id = ""
         if DB.exists():
@@ -1135,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
             return self.response_text(page_html, code)
         if not self.auth():return
-        if path in ("/brand/tomey.png","/brand/devoll.png"):
+        if path in ("/brand/walt.png","/brand/tomey.png","/brand/devoll.png"):
             asset=Path(__file__).resolve().parent/"brand"/path.rsplit("/",1)[-1]
             if not asset.is_file():
                 return self.response_text("Brand image missing",404,"text/plain")

@@ -219,7 +219,7 @@ def ticket_page(ticket, con, amounts, estimate_running=False, notice=""):
         _has_sms_target = bool(str(ticket["phone"] or "").strip()) and _ccomms.sms_ready()
         _checked_attr = ' checked' if (_auto_inv_default and (cust_email or _has_sms_target)) else ''
         completedform=('<section class="worksection" id="finish-'+str(n)+'"><h3>Finish this job</h3>'
-          '<p class="muted">Enter the completed work and the final price. El Grande will prepare the PDF invoice.</p>'
+          '<p class="muted">Enter the completed work and the final price. WALT will prepare the PDF invoice.</p>'
           '<form method="post" action="/ticket/'+str(n)+'/complete">'
           '<label>Work performed<textarea name="work_performed" required placeholder="Repair completed, parts installed, work performed">'+esc(ticket["notes"])+'</textarea></label>'
           +field("actual_invoice","Final customer bill ($)",format(a["total"],".2f"),"number",required=True,step=".01")
@@ -392,7 +392,7 @@ def _active_edition_state():
     except Exception:
         return {
             "edition": "locked",
-            "edition_name": "El Grande (Activation Required)",
+            "edition_name": "WALT (Activation Required)",
             "modules": [],
             "is_suite": False,
             "home_desk_path": "/license",
@@ -405,9 +405,9 @@ def page_shell(content):
     unlocked = set(ent.get("modules") or [])
     is_suite = bool(ent.get("is_suite", False))
     brand_href = "/#dashboard" if "shop_desk" in unlocked else str(ent.get("home_desk_path") or "/license")
-    edition_title = "EL GRANDE" if is_suite else str(ent.get("edition_name") or "El Grande").upper()
+    edition_title = "WALT" if is_suite else str(ent.get("edition_name") or "WALT").upper()
     edition_sub = (
-        "Operations, outreach, and local AI workspace"
+        "Workflows, Accounting, Ledger &amp; Ticketing"
         if is_suite
         else f"Standalone Edition &middot; {len(unlocked)} of 5 Suite Apps Active"
     )
@@ -446,23 +446,23 @@ def page_shell(content):
     logo_img = (
         "<img src=\"/brand/custom-logo.png\" alt=\"Business logo\">"
         if _has_custom_logo()
-        else "<img src=\"/brand/tomey.png\" alt=\"Tomey General Company LLC logo\">"
+        else "<img src=\"/brand/walt.png\" alt=\"WALT — Workflows, Accounting, Ledger &amp; Ticketing\">"
     )
     html_top = (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\n"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
-        '<meta name="theme-color" content="#000000"><title>' + esc(ent.get('edition_name', 'El Grande')) + '</title>\n'
+        '<meta name="theme-color" content="#000000"><title>' + esc(ent.get('edition_name', 'WALT')) + '</title>\n'
         "<style>" + CSS + "</style></head><body><div class=\"dashboard-layout\">\n"
         "<aside class=\"sidebar\">\n"
-        f"<a href=\"{esc(brand_href)}\" class=\"sidebar-brand\" aria-label=\"Tomey General Company LLC\">\n"
+        f"<a href=\"{esc(brand_href)}\" class=\"sidebar-brand\" aria-label=\"WALT by Tomey General Company LLC\">\n"
         + logo_img + "</a>\n"
         "<div class=\"sidebar-links\">\n" + nav_html + "\n</div>\n"
-        "<div class=\"sidebar-bottom\"><strong>● System status</strong><div>El Grande v0.18.11</div>\n"
+        "<div class=\"sidebar-bottom\"><strong>● System status</strong><div>WALT v0.18.31</div>\n"
         "<a href=\"/health\">View connection status</a>" + upgrade_html + "</div>\n"
         "</aside>\n"
         "<div class=\"dashboard-workspace\">\n"
         "<div class=\"dashboard-header\">\n"
-        "<div class=\"dashboard-title\"><span class=\"separator\"></span>\n"
+        "<div class=\"dashboard-title\"><img src=\"/brand/walt.png\" alt=\"WALT\" style=\"width:46px;height:46px;border-radius:50%;object-fit:contain;flex-shrink:0\"><span class=\"separator\"></span>\n"
         f"<div><strong>{esc(edition_title)}</strong><small>{edition_sub}</small></div></div>\n"
         "</div><hr class=\"dashboard-header-rule\">\n"
         "<main class=\"dashboard-main\">\n"

@@ -150,7 +150,7 @@ def page(settings, error="", notice="", nonce=""):
     import owner_vault
     vault_sealed = owner_vault.is_sealed_from_default_db()
     is_first_run = office_settings.needs_setup(settings)
-    heading = "Welcome to El Grande — First-Run Setup" if is_first_run else "Business & Model Template Setup"
+    heading = "Welcome to WALT — First-Run Setup" if is_first_run else "Business & Model Template Setup"
     subtitle = (
         "Configure your business identity, email account, services, and the outreach "
         "template Qwen uses to draft proposals. You can update any of these later in Settings."

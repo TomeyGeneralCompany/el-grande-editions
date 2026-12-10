@@ -151,7 +151,7 @@ def dialer_page():
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
-<title>Power Dialer &amp; Live Bridge | El Grande</title>
+<title>Power Dialer &amp; Live Bridge | WALT</title>
 <style>
 """ + EL_GRANDE_CSS + """
 </style><body>""" + shell_open(

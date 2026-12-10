@@ -86,10 +86,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${GITHUB_REF_NAME#android-}"
-          cp android/app/build/outputs/apk/release/app-release.apk "El-Grande-Android-${VER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "WALT-Android-${VER}.apk"
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            "El-Grande-Android-${VER}.apk" \
+            "WALT-Android-${VER}.apk" \
             android/app/build/outputs/apk/release/app-release.apk \
-            --title "El Grande Android $VER (Commercial)" \
+            --title "WALT Android $VER (Commercial)" \
             --notes "Commercial Android APK by Tomey General Company LLC with Gumroad / ELG1 license activation, bundled ARM64 Ollama 0.6.7 runtime (RAM-tuned for 4B & 1.7B Qwen3), local Job Desk, Outreach, and permanent in-place update signing."

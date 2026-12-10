@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "0.18.30"
+  APP_VERSION: "0.18.31"
 
 jobs:
   build-windows:
@@ -49,12 +49,12 @@ jobs:
             $isccPath = $iscc.Source
           }
           & $isccPath packaging\windows\el-grande.iss
-          Compress-Archive -Path dist\ElGrande\* -DestinationPath "artifacts\El-Grande-Windows-v$env:APP_VERSION-Portable.zip" -Force
+          Compress-Archive -Path dist\ElGrande\* -DestinationPath "artifacts\WALT-Windows-v$env:APP_VERSION-Portable.zip" -Force
           Get-ChildItem artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: el-grande-windows
-          path: artifacts/El-Grande-Windows-v*
+          path: artifacts/WALT-Windows-v*
 
   build-macos:
     runs-on: macos-latest
@@ -68,27 +68,27 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install pyinstaller pillow reportlab tzdata -r outreach/requirements.txt
-      - name: Generate macOS icon & bundle El Grande.app
+      - name: Generate macOS icon & bundle WALT.app
         run: |
           python3 packaging/make_icons.py
           python3 -m PyInstaller packaging/el-grande.spec --noconfirm --clean
-      - name: Smoke-test bundled El Grande.app
+      - name: Smoke-test bundled WALT.app
         run: |
-          python3 packaging/smoke_desktop.py "dist/El Grande.app/Contents/MacOS/ElGrande" --no-browser
+          python3 packaging/smoke_desktop.py "dist/WALT.app/Contents/MacOS/ElGrande" --no-browser
       - name: Create drag-and-drop macOS DMG
         run: |
           mkdir -p artifacts build/dmg-stage
-          cp -R "dist/El Grande.app" build/dmg-stage/
+          cp -R "dist/WALT.app" build/dmg-stage/
           ln -s /Applications build/dmg-stage/Applications
-          hdiutil create -volname "El Grande v${APP_VERSION}" \
+          hdiutil create -volname "WALT v${APP_VERSION}" \
             -srcfolder build/dmg-stage \
             -ov -format UDZO \
-            "artifacts/El-Grande-macOS-v${APP_VERSION}.dmg"
+            "artifacts/WALT-macOS-v${APP_VERSION}.dmg"
           ls -lh artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: el-grande-macos
-          path: artifacts/El-Grande-macOS-v*.dmg
+          path: artifacts/WALT-macOS-v*.dmg
 
   build-chromeos-and-linux:
     runs-on: ubuntu-latest
@@ -113,7 +113,7 @@ jobs:
       - name: Smoke-test ChromeOS desktop runner & Linux Zorin .deb
         run: |
           EL_GRANDE_REQUIRE_LICENSE=1 python3 packaging/smoke_desktop.py python3 packaging/el_grande_desktop.py --no-browser
-          dpkg-deb -x "artifacts/El-Grande-ChromeOS-v${APP_VERSION}.deb" build/cros-inspect
+          dpkg-deb -x "artifacts/WALT-ChromeOS-v${APP_VERSION}.deb" build/cros-inspect
           grep -q '^EL_GRANDE_REQUIRE_LICENSE=1$' build/cros-inspect/opt/el-grande-chromeos/edition.env
           grep -q 'EL_GRANDE_REQUIRE_LICENSE=1' build/cros-inspect/usr/local/bin/el-grande-chromeos
           bash packaging/smoke-standalone.sh "artifacts/el-grande_${APP_VERSION}_all.deb"
@@ -121,7 +121,7 @@ jobs:
         with:
           name: el-grande-chromeos-linux
           path: |
-            artifacts/El-Grande-ChromeOS-v*.deb
+            artifacts/WALT-ChromeOS-v*.deb
             artifacts/el-grande_*_all.deb
 
   publish-release:
@@ -138,19 +138,19 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           ls -lh
-      - name: Publish unified GitHub Release v0.18.30
+      - name: Publish unified GitHub Release v0.18.31
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.18.30
-          name: El Grande v0.18.30 (Windows, macOS, ChromeOS & Linux)
+          tag_name: v0.18.31
+          name: WALT v0.18.31 (Windows, macOS, ChromeOS & Linux)
           body: |
-            Full self-contained **El Grande v0.18.30** installers by **Tomey General Company LLC** — zero runtime GitHub dependency once installed.
+            Full self-contained **WALT (Workflows, Accounting, Ledger & Ticketing) v0.18.31** installers by **Tomey General Company LLC** — zero runtime GitHub dependency once installed.
 
             ### Downloads
-            - **Windows 10/11 (One-Click Installer):** `El-Grande-Windows-v0.18.30-Setup.exe` *(or `El-Grande-Windows-v0.18.30-Portable.zip` for USB/portable)*
-            - **macOS (Apple Silicon / Mac):** `El-Grande-macOS-v0.18.30.dmg` *(open DMG → drag **El Grande** to Applications)*
-            - **ChromeOS (Intel & ARM Chromebooks):** `El-Grande-ChromeOS-v0.18.30.deb` *(enable Linux in ChromeOS Settings → double-click `.deb` in Files → "Install with Linux")*
-            - **Linux / Zorin OS / Ubuntu / Debian:** `el-grande_0.18.30_all.deb`
+            - **Windows 10/11 (One-Click Installer):** `WALT-Windows-v0.18.31-Setup.exe` *(or `WALT-Windows-v0.18.31-Portable.zip` for USB/portable)*
+            - **macOS (Apple Silicon / Mac):** `WALT-macOS-v0.18.31.dmg` *(open DMG → drag **WALT** to Applications)*
+            - **ChromeOS (Intel & ARM Chromebooks):** `WALT-ChromeOS-v0.18.31.deb` *(enable Linux in ChromeOS Settings → double-click `.deb` in Files → "Install with Linux")*
+            - **Linux / Zorin OS / Ubuntu / Debian:** `el-grande_0.18.31_all.deb`
             - **Android Phone APK:** See [el-grande-android releases](https://github.com/TomeyGeneralCompany/el-grande-editions/releases)
 
             *(For local Qwen3 AI on Windows/macOS/ChromeOS/Linux, install [Ollama](https://ollama.com) once and run `ollama pull qwen3:4b`.)*

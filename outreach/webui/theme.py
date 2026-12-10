@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-APP_VERSION = "0.18.28"
+APP_VERSION = "0.18.31"
 
 EL_GRANDE_CSS = r"""
 :root {
@@ -562,7 +562,7 @@ def _active_edition_state() -> dict:
     except Exception:
         return {
             "edition": "locked",
-            "edition_name": "El Grande (Activation Required)",
+            "edition_name": "WALT (Activation Required)",
             "modules": [],
             "is_suite": False,
             "home_url": "http://127.0.0.1:8765/license",
@@ -610,13 +610,13 @@ def _sidebar_html(active: str) -> str:
     )
     return (
         '<aside class="sidebar">'
-        f'<a href="{brand_href}" class="sidebar-brand" aria-label="Tomey General Company LLC">'
-        '<img src="/brand/logo.png" alt="Tomey General Company LLC logo">'
+        f'<a href="{brand_href}" class="sidebar-brand" aria-label="WALT by Tomey General Company LLC">'
+        '<img src="/brand/logo.png" alt="WALT — Workflows, Accounting, Ledger &amp; Ticketing">'
         '</a>'
         f'<div class="sidebar-links">{nav_items}</div>'
         '<div class="sidebar-bottom">'
         '<strong>● System status</strong>'
-        f'<div>El Grande v{APP_VERSION}</div>'
+        f'<div>WALT v{APP_VERSION}</div>'
         '<a href="http://127.0.0.1:8765/health">View connection status</a>'
         + upgrade_html
         + '</div>'
@@ -655,9 +655,10 @@ def shell_open(active: str, heading: str = "", subtitle_html: str = "") -> str:
         + '<div class="dashboard-workspace">'
         '<div class="dashboard-header">'
         '<div class="dashboard-title">'
+        '<img src="/brand/walt.png" alt="WALT" style="width:46px;height:46px;border-radius:50%;object-fit:contain;flex-shrink:0">'
         '<span class="separator"></span>'
-        '<div><strong>EL GRANDE</strong>'
-        '<small>Operations, outreach, and local AI workspace</small></div>'
+        '<div><strong>WALT</strong>'
+        '<small>Workflows, Accounting, Ledger &amp; Ticketing</small></div>'
         '</div>'
         '</div>'
         '<hr class="dashboard-header-rule">'

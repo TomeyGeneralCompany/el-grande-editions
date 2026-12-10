@@ -76,7 +76,7 @@ class SetupWizardTests(unittest.TestCase):
             "SMTP_APP_PASSWORD": "super-secret-password",
             "OUTREACH_BUSINESS_NAME": "North Star Plumbing",
         })
-        self.assertIn("Welcome to El Grande", rendered)
+        self.assertIn("Welcome to WALT", rendered)
         self.assertIn("North Star Plumbing", rendered)
         self.assertNotIn("super-secret-password", rendered)
         self.assertNotIn("All By DeVoll", rendered)

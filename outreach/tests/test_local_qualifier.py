@@ -103,7 +103,7 @@ class NativeWebScreensTests(unittest.TestCase):
             resp = client.get(path)
             self.assertEqual(resp.status_code, 200, path)
             body = resp.data.decode("utf-8")
-            self.assertIn("EL GRANDE", body)
+            self.assertIn("WALT", body)
             self.assertIn("/dialer", body)
             self.assertNotIn("cdn.tailwindcss.com", body)
 

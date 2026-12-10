@@ -71,7 +71,7 @@ def _enforce_license_and_edition():
             return jsonify({"ok": False, "error": "ERR-LICENSE-GUARD", "reason": "License guard unavailable."}), 403
         return Response(
             "<!doctype html><html><body style='background:#000;color:#fff;font-family:sans-serif;padding:32px'>"
-            "<h1>El Grande &mdash; Activation Required</h1>"
+            "<h1>WALT &mdash; Activation Required</h1>"
             "<p>License verification could not be completed. Open "
             "<a href='http://127.0.0.1:8765/license' style='color:#00c4bf'>License &amp; Activation</a>.</p>"
             "</body></html>",
@@ -223,6 +223,28 @@ def theme_css():
     return Response(EL_GRANDE_CSS, mimetype="text/css")
 
 
+def _resolve_brand_asset(filename: str) -> Path | None:
+    bundle_root = Path(os.environ.get("EL_GRANDE_BUNDLE_ROOT", "")) if os.environ.get("EL_GRANDE_BUNDLE_ROOT") else None
+    candidates = [
+        BASE.parent / "integrations" / "all_by_devoll" / "brand" / filename,
+        Path("/opt/el-grande/integrations/all_by_devoll/brand") / filename,
+    ]
+    if bundle_root is not None:
+        candidates.insert(0, bundle_root / "integrations" / "all_by_devoll" / "brand" / filename)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+@app.route("/brand/walt.png")
+def brand_walt():
+    asset = _resolve_brand_asset("walt.png") or _resolve_brand_asset("tomey.png")
+    if asset is not None:
+        return send_file(asset, mimetype="image/png")
+    return Response(status=404)
+
+
 @app.route("/brand/logo.png")
 def brand_logo():
     try:
@@ -232,16 +254,9 @@ def brand_logo():
             return send_file(custom)
     except Exception:
         pass
-    bundle_root = Path(os.environ.get("EL_GRANDE_BUNDLE_ROOT", "")) if os.environ.get("EL_GRANDE_BUNDLE_ROOT") else None
-    candidates = [
-        BASE.parent / "integrations" / "all_by_devoll" / "brand" / "tomey.png",
-        Path("/opt/el-grande/integrations/all_by_devoll/brand/tomey.png"),
-    ]
-    if bundle_root is not None:
-        candidates.insert(0, bundle_root / "integrations" / "all_by_devoll" / "brand" / "tomey.png")
-    for candidate in candidates:
-        if candidate.is_file():
-            return send_file(candidate, mimetype="image/png")
+    asset = _resolve_brand_asset("walt.png") or _resolve_brand_asset("tomey.png")
+    if asset is not None:
+        return send_file(asset, mimetype="image/png")
     return Response(status=404)
 
 
@@ -685,7 +700,7 @@ def outreach_test_send():
         return jsonify({"ok": False, "error": "Set TEST_SEND_ADDRESS or SMTP_EMAIL in Settings first."}), 400
     result = mailer.send_email(
         target_addr,
-        "El Grande — test email",
+        "WALT — test email",
         "This is a safe test email sent only to your configured test address.\n\nNo prospects were emailed.",
         dry_run=False,
     )
