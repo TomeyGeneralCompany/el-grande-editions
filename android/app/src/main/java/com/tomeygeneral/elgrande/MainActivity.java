@@ -307,11 +307,11 @@ public class MainActivity extends Activity {
                         url,
                         (srvDisp != null && !srvDisp.isEmpty()) ? srvDisp : disposition,
                         (srvMime != null && !srvMime.isEmpty()) ? srvMime : mime);
-                String safeName = guessed.replaceAll("[^A-Za-z0-9._-]", "_");
-                if (safeName.isEmpty() || safeName.startsWith(".")) safeName = "walt-export.bin";
+                String cleaned = guessed.replaceAll("[^A-Za-z0-9._-]", "_");
+                final String finalName = (cleaned.isEmpty() || cleaned.startsWith(".")) ? "walt-export.bin" : cleaned;
                 File dir = new File(getCacheDir(), "invoices");
                 if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Cannot create export cache");
-                File out = new File(dir, safeName);
+                File out = new File(dir, finalName);
                 try (InputStream in = conn.getInputStream(); FileOutputStream target = new FileOutputStream(out)) {
                     byte[] buffer = new byte[8192];
                     int n;
@@ -319,14 +319,14 @@ public class MainActivity extends Activity {
                 } finally {
                     conn.disconnect();
                 }
-                String shareMime = resolveExportMime(safeName, srvMime != null ? srvMime : mime);
+                String shareMime = resolveExportMime(finalName, srvMime != null ? srvMime : mime);
                 Uri shareUri = FileProvider.getUriForFile(this, getPackageName() + ".files", out);
                 Intent send = new Intent(Intent.ACTION_SEND);
                 send.setType(shareMime);
                 send.putExtra(Intent.EXTRA_STREAM, shareUri);
-                send.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                send.putExtra(Intent.EXTRA_SUBJECT, finalName);
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                ui.post(() -> startActivity(Intent.createChooser(send, "Share or save " + safeName)));
+                ui.post(() -> startActivity(Intent.createChooser(send, "Share or save " + finalName)));
             } catch (Exception error) {
                 ui.post(() -> Toast.makeText(this, "Export failed: " + error.getMessage(),
                         Toast.LENGTH_LONG).show());
