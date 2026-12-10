@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-APP_VERSION = "0.18.31"
+APP_VERSION = "0.18.32"
 
 EL_GRANDE_CSS = r"""
 :root {
@@ -653,12 +653,15 @@ def shell_open(active: str, heading: str = "", subtitle_html: str = "") -> str:
         '<div class="dashboard-layout">'
         + _sidebar_html(active)
         + '<div class="dashboard-workspace">'
-        '<div class="dashboard-header">'
+        '<div class="dashboard-header" style="display:flex;align-items:center;justify-content:space-between;gap:16px">'
         '<div class="dashboard-title">'
         '<img src="/brand/walt.png" alt="WALT" style="width:46px;height:46px;border-radius:50%;object-fit:contain;flex-shrink:0">'
         '<span class="separator"></span>'
         '<div><strong>WALT</strong>'
         '<small>Workflows, Accounting, Ledger &amp; Ticketing</small></div>'
+        '</div>'
+        '<div class="tomey-quality-seal" style="display:flex;align-items:center;gap:8px;flex-shrink:0">'
+        '<img src="/brand/tomey-seal.png" alt="Official Tomey General Company LLC Seal of Quality" title="Official Tomey General Company, LLC Seal of Quality" style="width:58px;height:58px;object-fit:contain;display:block">'
         '</div>'
         '</div>'
         '<hr class="dashboard-header-rule">'

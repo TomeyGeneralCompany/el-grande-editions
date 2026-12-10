@@ -245,6 +245,14 @@ def brand_walt():
     return Response(status=404)
 
 
+@app.route("/brand/tomey-seal.png")
+def brand_tomey_seal():
+    asset = _resolve_brand_asset("tomey-seal.png") or _resolve_brand_asset("tomey.png")
+    if asset is not None:
+        return send_file(asset, mimetype="image/png")
+    return Response(status=404)
+
+
 @app.route("/brand/logo.png")
 def brand_logo():
     try:

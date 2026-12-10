@@ -196,8 +196,8 @@ if sys.platform == "darwin":
         bundle_identifier="com.tomeygeneral.elgrande",
         info_plist={
             "CFBundleDisplayName": "WALT",
-            "CFBundleShortVersionString": "0.18.31",
-            "CFBundleVersion": "0.18.31",
+            "CFBundleShortVersionString": "0.18.32",
+            "CFBundleVersion": "0.18.32",
             "NSHighResolutionCapable": True,
             "LSUIElement": False,
         },

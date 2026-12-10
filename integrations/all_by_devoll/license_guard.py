@@ -1638,7 +1638,7 @@ def render_lockout_page(guard_result: dict, *, error: str = "", appeal_notice: s
         "</style></head><body><div class='wrap'>"
         f"<span class='badge'>LOCKOUT CODE: {esc(code)}</span> "
         f"<span class='badge' style='background:#334155'>INCIDENT ID: {esc(inc_id)}</span>"
-        f"<h1>{esc(headline)}</h1>"
+        f"<div style='display:flex;align-items:center;gap:14px;margin-bottom:10px'><img src='/brand/walt.png' alt='WALT' style='width:56px;height:56px;border-radius:50%'><img src='/brand/tomey-seal.png' alt='Official Tomey General Company LLC Seal of Quality' style='width:58px;height:58px;object-fit:contain'></div><h1>{esc(headline)}</h1>"
         f"<p>{esc(intro_copy)}</p>"
         f"<div class='reason'><strong>Lockout Detail:</strong> {esc(reason)}</div>"
         + err_box
