@@ -1,4 +1,4 @@
-"""End-to-end tests for El Grande modular $39 editions & $119 Complete Suite."""
+"""End-to-end tests for El Grande modular $39 editions & $149 Complete Suite."""
 
 from __future__ import annotations
 
@@ -55,13 +55,13 @@ class TestElGrandeEditions(unittest.TestCase):
 
     def test_catalog_pricing_and_upgrade_credit_math(self):
         self.assertEqual(len(editions.ALL_MODULES), 5)
-        self.assertEqual(editions.STANDALONE_PRICE_USD, 39)
-        self.assertEqual(editions.SUITE_PRICE_USD, 119)
-        self.assertEqual(editions.combined_standalone_price_usd(), 195)
-        self.assertEqual(editions.suite_savings_usd(), 76)
-        self.assertEqual(editions.upgrade_to_suite_price_usd(["pos"]), 119)
-        self.assertEqual(editions.upgrade_to_suite_price_usd(["pos", "bank_ledger"]), 119)
-        self.assertEqual(editions.upgrade_to_suite_price_usd(["pos", "bank_ledger", "shop_desk"]), 119)
+        self.assertEqual(editions.STANDALONE_PRICE_USD, 40)
+        self.assertEqual(editions.SUITE_PRICE_USD, 149)
+        self.assertEqual(editions.combined_standalone_price_usd(), 200)
+        self.assertEqual(editions.suite_savings_usd(), 51)
+        self.assertEqual(editions.upgrade_to_suite_price_usd(["pos"]), 149)
+        self.assertEqual(editions.upgrade_to_suite_price_usd(["pos", "bank_ledger"]), 149)
+        self.assertEqual(editions.upgrade_to_suite_price_usd(["pos", "bank_ledger", "shop_desk"]), 149)
         self.assertEqual(editions.upgrade_to_suite_price_usd(editions.ALL_MODULES), 0)
         self.assertEqual(editions.required_services_for_modules(["pos"]), ("desk",))
         self.assertEqual(editions.required_services_for_modules(["bank_ledger"]), ("desk",))
@@ -107,7 +107,7 @@ class TestElGrandeEditions(unittest.TestCase):
         self.assertEqual(ent["edition"], "pos")
         self.assertEqual(ent["modules"], ["pos"])
         self.assertFalse(ent["is_suite"])
-        self.assertEqual(ent["upgrade_price_usd"], 119)
+        self.assertEqual(ent["upgrade_price_usd"], 149)
 
     def test_legacy_key_without_entitlements_unlocks_full_suite(self):
         mid = license_guard.machine_id()
@@ -197,7 +197,7 @@ class TestElGrandeEditions(unittest.TestCase):
         html_pos = shop_ui.page_shell("<p>POS content</p>")
         self.assertIn('href="/pos"', html_pos)
         self.assertIn('href="/license"', html_pos)
-        self.assertIn("Upgrade to Full Suite ($119)", html_pos)
+        self.assertIn("Upgrade to Full Suite ($149)", html_pos)
         self.assertNotIn('href="/bank"', html_pos)
         self.assertNotIn('href="/work-orders"', html_pos)
         self.assertNotIn("/dialer", html_pos)
@@ -251,7 +251,7 @@ class TestElGrandeEditions(unittest.TestCase):
             # POS is allowed; '/' redirects cleanly to /pos; Bank & Work Orders return 403 upgrade page
             st_pos, body_pos, _ = get("/pos")
             self.assertEqual(st_pos, 200)
-            self.assertIn("Upgrade to Full Suite ($119)", body_pos)
+            self.assertIn("Upgrade to Full Suite ($149)", body_pos)
 
             st_root, _, hdrs_root = get("/")
             self.assertEqual(st_root, 303)
@@ -260,7 +260,7 @@ class TestElGrandeEditions(unittest.TestCase):
             st_bank, body_bank, _ = get("/bank")
             self.assertEqual(st_bank, 403)
             self.assertIn("MODULE NOT INCLUDED IN CURRENT EDITION", body_bank)
-            self.assertIn("$119", body_bank)
+            self.assertIn("$149", body_bank)
 
             st_wo, _, _ = get("/work-orders")
             self.assertEqual(st_wo, 403)

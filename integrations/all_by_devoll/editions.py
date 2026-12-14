@@ -15,8 +15,8 @@ import os
 import re
 from typing import Iterable
 
-STANDALONE_PRICE_USD = 39
-SUITE_PRICE_USD = 119
+STANDALONE_PRICE_USD = 40
+SUITE_PRICE_USD = 149
 
 
 @dataclass(frozen=True)
@@ -121,7 +121,7 @@ SUITE_SPEC = EditionSpec(
     name="WALT Complete Suite",
     short_name="Complete Suite",
     price_usd=SUITE_PRICE_USD,
-    tagline="Workflows, Accounting, Ledger & Ticketing — all 5 WALT apps unified on one local database (save $76)",
+    tagline="Workflows, Accounting, Ledger & Ticketing — all 5 WALT apps unified on one local database (save $51)",
     pitch="All five standalone apps unified on one offline-first SQLite database: Lead Finder & AI Emailer, Power Dialer, Offline POS, Trades Shop Desk, and Bank Ledger & Tax Export.",
     home_url="http://127.0.0.1:8765/#dashboard",
     services=("desk", "outreach", "qwen-controller"),
@@ -254,7 +254,7 @@ def default_env_for_edition(sku_or_modules: str | Iterable[str]) -> dict[str, st
 
 
 def upgrade_to_suite_price_usd(modules: Iterable[str]) -> int:
-    """Return the flat Full Suite price ($119) when not all 5 modules are unlocked, or 0 if already Full Suite."""
+    """Return the flat Full Suite price ($149) when not all 5 modules are unlocked, or 0 if already Full Suite."""
     canon = normalize_entitlements(modules)
     if len(canon) >= len(ALL_MODULES):
         return 0
@@ -304,13 +304,13 @@ def required_module_for_desk_path(path: str) -> str | None:
     if p.startswith(("/brand/", "/approve/", "/license/", "/settings/", "/staff/", "/setup/")):
         return None
 
-    # Offline POS & Checkout ($39)
+    # Offline POS & Checkout ($40)
     if p == "/pos" or p.startswith("/pos/"):
         return "pos"
     if p in ("/payments", "/payments.csv") or p.startswith("/payments/"):
         return "pos"
 
-    # Local Bank Ledger & Tax Export ($39)
+    # Local Bank Ledger & Tax Export ($40)
     if p == "/bank" or p.startswith("/bank/"):
         return "bank_ledger"
     if p == "/owner-vault" or p.startswith("/owner-vault/"):
@@ -323,7 +323,7 @@ def required_module_for_desk_path(path: str) -> str | None:
     ):
         return "bank_ledger"
 
-    # Trades Shop Desk & Auto-Reminders ($39)
+    # Trades Shop Desk & Auto-Reminders ($40)
     if (
         p == "/"
         or p.startswith("/ticket/")
@@ -351,11 +351,11 @@ def required_module_for_outreach_path(path: str) -> str | None:
     if p in ("/health", "/favicon.ico", "/el-grande-theme.css") or p.startswith(("/brand/", "/static/")):
         return None
 
-    # Local Power Dialer ($39)
+    # Local Power Dialer ($40)
     if p == "/dialer" or p.startswith("/dialer/") or p.startswith("/api/dialer"):
         return "dialer"
 
-    # Lead Finder & AI Cold Emailer ($39)
+    # Lead Finder & AI Cold Emailer ($40)
     if (
         p == "/"
         or p.startswith("/prospects")

@@ -320,7 +320,9 @@ def import_mailbox_once():
             if not raw:continue
             msg=email.message_from_bytes(raw)
             subject=str(make_header(decode_header(msg.get("Subject","")))).lower()
-            if "all by devoll" in subject and "service request" in subject:
+            biz_name=(os.getenv("OUTREACH_BUSINESS_NAME","") or saved.get("OUTREACH_BUSINESS_NAME","") or "").strip().lower()
+            if ("service request" in subject or "quote request" in subject or "work order" in subject
+                    or (biz_name and biz_name in subject)):
                 fields,body=parse_request(msg)
                 if fields.get("phone") or fields.get("problem") or fields.get("machine"):
                     message_id=msg.get("Message-ID","").strip()

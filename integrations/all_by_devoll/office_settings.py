@@ -58,8 +58,8 @@ TEMPLATE_TEXT_KEYS=frozenset({
     "OUTREACH_DISCOVERY_QUERIES",
     "EL_GRANDE_SUPPLIER_LINKS",
 })
-DEFAULT_OWNER="isaiztomey7@gmail.com"
-DEFAULT_BUSINESS="allbydevoll@gmail.com"
+DEFAULT_OWNER=""
+DEFAULT_BUSINESS=""
 
 def existing():
     values={}
@@ -349,10 +349,10 @@ def save(payload, *, _vault_authorized=False):
             updates.pop(lkey, None)
             if vault_locked.get(lkey, "") != "":
                 old[lkey] = vault_locked[lkey]
-    owner=(vault_locked.get("ABD_OWNER_REPORT_TO") if vault_locked else None) or updates.get("ABD_OWNER_REPORT_TO") or old.get("ABD_OWNER_REPORT_TO") or updates.get("SMTP_EMAIL") or DEFAULT_OWNER
-    business=updates.get("ABD_IMAP_USER") or old.get("ABD_IMAP_USER") or updates.get("SMTP_EMAIL") or DEFAULT_BUSINESS
+    owner=(vault_locked.get("ABD_OWNER_REPORT_TO") if vault_locked else None) or updates.get("ABD_OWNER_REPORT_TO") or old.get("ABD_OWNER_REPORT_TO") or updates.get("SMTP_EMAIL") or old.get("SMTP_EMAIL") or DEFAULT_OWNER
+    business=updates.get("ABD_IMAP_USER") or old.get("ABD_IMAP_USER") or updates.get("SMTP_EMAIL") or old.get("SMTP_EMAIL") or DEFAULT_BUSINESS
     for address in (owner,business):
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",address):
+        if address and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",address):
             raise ValueError("Enter a valid email address")
     for key in ("SMTP_EMAIL","TEST_SEND_ADDRESS","OUTREACH_CONTACT_EMAIL"):
         address=updates.get(key,old.get(key,""))
@@ -362,9 +362,10 @@ def save(payload, *, _vault_authorized=False):
     if phone and (not re.fullmatch(r"\+?[0-9(][0-9 .()\-]{5,24}",phone) or sum(c.isdigit() for c in phone)<7):
         raise ValueError("Enter the business phone with digits, spaces, parentheses, or hyphens")
     old.update(updates)
-    old["ABD_OWNER_REPORT_TO"]=owner
-    old["ABD_IMAP_USER"]=business
-    old["ABD_REPORT_SMTP_USER"]=business
+    if owner:old["ABD_OWNER_REPORT_TO"]=owner
+    if business:
+        old["ABD_IMAP_USER"]=business
+        old["ABD_REPORT_SMTP_USER"]=business
     # The same authorized business Gmail credential is used for incoming
     # service requests and outgoing completed-job notifications.
     old["ABD_REPORT_SMTP_APP_PASSWORD"]=old.get("ABD_IMAP_APP_PASSWORD","")

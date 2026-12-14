@@ -79,7 +79,7 @@ DEFAULT_VENDOR_PUBLIC_KEY_HEX = (
 
 # Commercial license & support contact details (customizable via env or before build)
 DEFAULT_PURCHASE_URL = "https://tomeygeneral.gumroad.com"
-DEFAULT_LICENSE_PRICE = "$39/app standalone or $119 Complete Suite (one-time, no subscription)"
+DEFAULT_LICENSE_PRICE = "$40/app standalone or $149 Complete Suite (one-time, no subscription)"
 DEFAULT_SUPPORT_PHONE = ""
 DEFAULT_SUPPORT_EMAIL = "tomeygeneral@gmail.com"
 DEFAULT_INCIDENT_WEBHOOK_URL = ""  # Set to your HTTPS receiver (e.g. https://license.tomeygeneral.com/v1/license-incident)
@@ -93,12 +93,15 @@ LICENSE_FILE_DEFAULT = Path.home() / ".config" / "el-grande" / "license.key"
 GUMROAD_VERIFY_URL = "https://api.gumroad.com/v2/licenses/verify"
 GUMROAD_MAX_USES = 2
 GUMROAD_PRODUCT_IDS: dict[str, str] = {
-    "outreach": "",      # 1. Lead Finder & AI Cold Emailer ($39)
-    "dialer": "",        # 2. Local Power Dialer ($39)
-    "pos": "",           # 3. Offline POS & Checkout ($39)
-    "shop_desk": "",     # 4. Trades Shop Desk & Auto-Reminders ($39)
-    "bank_ledger": "",   # 5. Local Bank Ledger & Tax Export ($39)
-    "suite": "",         # 6. WALT Complete Suite ($119)
+    "outreach": "dcril_hRl8-zNAEUl5SJzg==",      # 1. Lead Finder & AI Cold Emailer ($40, walt-outreach)
+    "dialer": "",                                  # 2. Local Power Dialer ($40 standalone; included in suite)
+    "pos": "kzsSpGqIppJ6rqxzo8aUxQ==",           # 3. Offline POS & PDF Invoicing ($40, walt-invoicing)
+    "shop_desk": "1UecHpZGg3LVTx03BhP_uQ==",     # 4. Trades Shop Desk, Ticketing & Email Scanner ($40, walt-ticketing)
+    "bank_ledger": "",                             # 5. Local Bank Ledger & Tax Export ($40 standalone; included in suite)
+    "suite": "fp-4_o-iAw3HhV2jhskIKw==",         # 6. WALT Complete Suite ($149, walt-suite)
+}
+GUMROAD_PRODUCT_ID_ALIASES: dict[str, str] = {
+    "y8puAbuBBWKusBYEelcJEw==": "shop_desk",       # walt-email-scanner -> bundled into shop_desk
 }
 
 DDL = """
@@ -619,6 +622,9 @@ def edition_for_gumroad_product_id(product_id: str) -> str | None:
     for sku, pid in gumroad_product_ids().items():
         if pid and hmac.compare_digest(pid, needle):
             return sku
+    for pid, sku in GUMROAD_PRODUCT_ID_ALIASES.items():
+        if pid and hmac.compare_digest(pid, needle):
+            return sku
     return None
 
 
@@ -833,6 +839,9 @@ def verify_gumroad_license_key(
     for sku, pid in product_map.items():
         if sku != preferred_sku:
             ordered_candidates.append((sku, pid))
+    for alias_pid, alias_sku in GUMROAD_PRODUCT_ID_ALIASES.items():
+        if alias_pid:
+            ordered_candidates.append((alias_sku, alias_pid))
 
     max_uses = gumroad_max_uses()
     matched: tuple[str, str, dict] | None = None
